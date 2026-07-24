@@ -6,9 +6,9 @@ namespace TK.Ads.Samples.AdsDemo
     /// <summary>
     /// Editor-runnable demo of the full <see cref="AdsService"/> flow. Runs against the package's
     /// official no-network <see cref="FakeAdsGateway"/> (in manual mode) instead of real AppLovin
-    /// MAX, because the Unity Editor cannot display real MAX ads (no fill, no native views). The
-    /// same gateway, in its default auto mode, is what a game wires behind
-    /// <c>#if UNITY_EDITOR || TK_TEST_BUILD</c> to run its ads flow without MAX. For
+    /// MAX — the fake gives a deterministic, scriptable run with no MAX SDK or scoped registries,
+    /// unlike MAX's own editor stub ads. The same gateway, in its default auto mode, is what a game
+    /// wires behind <c>#if UNITY_EDITOR || TK_TEST_BUILD</c> to run its ads flow without MAX. For
     /// device-accurate testing of real MAX ads, use AppLovin's Mediation Debugger
     /// (<c>MaxSdk.ShowMediationDebugger()</c>) on a real build instead — see this folder's README.
     ///

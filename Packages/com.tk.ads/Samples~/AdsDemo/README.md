@@ -2,10 +2,10 @@
 
 Editor-runnable demo of the full `AdsService` init → show → outcome flow, driven entirely from
 `[ContextMenu]` entries. Runs against the package's official no-network `FakeAdsGateway` (since
-0.2.0, in the runtime assembly) in **manual mode** — **not** real AppLovin MAX — because the Unity
-Editor cannot display real MAX ads (no fill, no native views). The same gateway, left in its default
-auto mode, is what a game wires behind `#if UNITY_EDITOR || TK_TEST_BUILD` to run its whole ads flow
-without MAX.
+0.2.0, in the runtime assembly) in **manual mode** — **not** real AppLovin MAX — for a
+deterministic, scriptable run with no MAX SDK or scoped registries (unlike MAX's own editor stub
+ads). The same gateway, left in its default auto mode, is what a game wires behind
+`#if UNITY_EDITOR || TK_TEST_BUILD` to run its whole ads flow without MAX.
 
 ## Why a fake gateway instead of MaxAdsGateway
 
@@ -65,8 +65,8 @@ verify actual AppLovin MAX behavior:
 
 1. Follow the package README's **Install** and **MAX setup** sections (scoped registries, SDK key,
    real ad unit ids from the AppLovin dashboard).
-2. Build to a real device — MAX cannot display ads in the Editor at all (this is a MAX SDK limitation,
-   not something this package works around).
+2. Build to a real device — the editor only ever serves MAX's stub ads, never real network fill
+   (a MAX SDK behavior, not something this package works around).
 3. Use AppLovin's **Mediation Debugger** (`MaxSdk.ShowMediationDebugger()`, or the shake/menu gesture
    configured in the Integration Manager) on-device to test fill for each ad unit and each mediated
    network in isolation, without depending on live auction fill.

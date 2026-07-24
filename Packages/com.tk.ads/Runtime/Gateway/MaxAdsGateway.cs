@@ -8,9 +8,9 @@ namespace TK.Ads
     /// AppLovin MAX backed ads gateway. All MaxSdk callbacks arrive on whatever thread the
     /// native SDK chooses; every handler here re-filters by stored ad unit id and marshals to
     /// the Unity main thread via <see cref="MainThreadDispatcher"/> before raising the seam event.
-    /// The Unity Editor cannot display real MAX ads (no fill, no native views) — use
-    /// FakeAdsGateway-backed demos for editor playtesting, and AppLovin's Mediation Debugger
-    /// (<c>MaxSdk.ShowMediationDebugger()</c>) on-device. The consent (Terms &amp; Privacy Policy)
+    /// In the Unity Editor MAX serves only its own stub ads (never real network fill) — use
+    /// FakeAdsGateway for deterministic, SDK-free playtesting, and AppLovin's Mediation Debugger
+    /// (<c>MaxSdk.ShowMediationDebugger()</c>) on-device for real fill. The consent (Terms &amp; Privacy Policy)
     /// flow shown at first SDK init is configured in the AppLovin Integration Manager, not here;
     /// <see cref="ShowConsentDialogAsync"/> only re-prompts an existing user via the CMP service.
     /// </summary>

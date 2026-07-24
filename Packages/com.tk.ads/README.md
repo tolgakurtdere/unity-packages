@@ -77,10 +77,10 @@ Runner, add `"testables": ["com.tk.ads"]` to your project's `Packages/manifest.j
 4. The Integration Manager also runs mediation network adapter installs (if you enable additional
    mediated networks beyond MAX's own bidding) and Android/iOS platform setup checks — follow its
    in-editor guidance for anything it flags as missing.
-5. Real ads only display on-device — the Unity Editor cannot render MAX ads (no fill, no native
-   views). Use AppLovin's **Mediation Debugger** (`MaxSdk.ShowMediationDebugger()`, or the
-   shake/menu gesture configured in the Integration Manager) on a real build to verify fill per ad
-   unit and per mediated network.
+5. The Unity Editor shows only MAX's own stub ads (`MaxSdkUnityEditor`, on by default) — interactive
+   placeholders, never real network fill or revenue. To verify real fill per ad unit and per mediated
+   network, build to a device and use AppLovin's **Mediation Debugger** (`MaxSdk.ShowMediationDebugger()`,
+   or the shake/menu gesture configured in the Integration Manager).
 
 ## Quickstart
 
@@ -117,8 +117,8 @@ Runner, add `"testables": ["com.tk.ads"]` to your project's `Packages/manifest.j
    `HideBanner()` keeps the banner alive (just hidden); `DestroyBanner()` frees it entirely, and a
    later `ShowBanner()` re-creates it and shows it once it reloads (reversible).
 
-See the `AdsDemo` sample for a runnable end-to-end version of this flow (on a fake gateway, since MAX
-can't show ads in the Editor).
+See the `AdsDemo` sample for a runnable end-to-end version of this flow (on `FakeAdsGateway`, for a
+deterministic run with no MAX SDK involved).
 
 ## Pacing & remote config
 
@@ -164,11 +164,12 @@ Two supported consent patterns:
 
 ### Running your game without MAX: `FakeAdsGateway`
 
-**MAX cannot display ads in the Unity Editor** at all (no fill, no native views — an SDK limitation
-the package can't route around). Since 0.2.0 the package ships the official no-network gateway for
-exactly that: pass a `FakeAdsGateway` as the service's gateway in editor runs and test builds, and
-the full ads flow — load/ready state, reward grants, pacing, mute push/pop — runs end-to-end with no
-MAX SDK involved:
+MAX's editor stub ads (`MaxSdkUnityEditor`, stub ads on by default) are interactive placeholders —
+enough for a visual poke, but not deterministic, not scriptable, and they still need the full MAX
+SDK plus both scoped registries installed. Since 0.2.0 the package ships the official no-network
+gateway for the other case: pass a `FakeAdsGateway` as the service's gateway in editor runs, test
+builds, and CI, and the full ads flow — load/ready state, reward grants, pacing, mute push/pop —
+runs end-to-end with no MAX SDK involved and outcomes you script:
 
 ```csharp
 var options = new AdsOptions
