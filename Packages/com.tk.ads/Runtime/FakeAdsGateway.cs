@@ -19,6 +19,10 @@ namespace TK.Ads
     /// </list>
     /// All events fire synchronously on the caller's thread — no frames pass between them.
     /// Not a recording probe: it has no call-capture surface; assert on the events themselves.
+    /// A <c>Show*</c> call raises Displayed unconditionally — unlike the seam's "acts on the last
+    /// loaded ad" note it does not itself gate on readiness, because <see cref="AdsService"/>
+    /// already checks <see cref="IsInterstitialReady"/>/<see cref="IsRewardedReady"/> before
+    /// calling. A direct caller (bypassing the service) should Load first.
     /// </summary>
     public sealed class FakeAdsGateway : IAdsGateway
     {

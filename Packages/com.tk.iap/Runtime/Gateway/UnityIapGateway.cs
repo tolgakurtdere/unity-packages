@@ -130,8 +130,8 @@ namespace TK.IAP
         private void OnPurchasePendingInternal(PendingOrder order)
             => PurchasePending?.Invoke(new PendingPurchase(FirstProductId(order), order.Info.TransactionID, order));
 
-        // Registered so v5 stops warning on every Purchase() call ("Purchase called without a
-        // callback defined for IPurchaseService.OnPurchaseDeferred"). Deferred = approved-later
+        // Registered so v5 stops warning on every Purchase() call ("IPurchaseService.Purchase
+        // called without a callback defined for IPurchaseService.OnPurchaseDeferred."). Deferred = approved-later
         // flows (Ask to Buy, slow external payment): not a failure, and the store re-delivers the
         // order via OnPurchasePending once approved, so the pending→apply→confirm contract already
         // covers it — until then the only right action is to inform, not to grant.
