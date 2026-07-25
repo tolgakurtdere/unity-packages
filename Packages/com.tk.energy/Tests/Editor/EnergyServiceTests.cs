@@ -137,6 +137,29 @@ namespace TK.Energy.Tests
         }
 
         [Test]
+        public void PartialFirstRunSeed_StartsTheRegenClock()
+        {
+            // A meter seeded below Max must regenerate: without a pending anchor it would sit
+            // dead forever, and at a seed of 0 nothing could ever start it (spending needs units).
+            var service = NewService(startingAmount: 2);
+
+            Assert.AreEqual(Interval, service.TimeUntilNextUnit);
+
+            _now += Interval;
+            Assert.AreEqual(3, service.Current);
+        }
+
+        [Test]
+        public void ZeroSeed_IsNotDeadlocked()
+        {
+            var service = NewService(startingAmount: 0);
+
+            _now += Interval;
+
+            Assert.AreEqual(1, service.Current, "A zero-seeded meter must still refill on its own.");
+        }
+
+        [Test]
         public void FullMeter_HasNoPendingRegen()
         {
             var service = NewService();
@@ -210,18 +233,22 @@ namespace TK.Energy.Tests
         public void DistinctSaveKeys_AreIndependentResources()
         {
             var lives = NewService(saveKey: "lives");
-            var tickets = NewService(max: 3, saveKey: "tickets");
+            var tickets = NewService(max: 4, saveKey: "tickets");
 
             lives.TryConsume(2);
 
             Assert.AreEqual(3, lives.Current);
-            Assert.AreEqual(3, tickets.Current, "A second resource must not see the first one's spending.");
+            Assert.AreEqual(4, tickets.Current, "A second resource must not see the first one's spending.");
+
+            var reloadedTickets = new EnergyService(_save, 4, Interval, "tickets", () => _now);
+            Assert.AreEqual(4, reloadedTickets.Current);
         }
 
         [Test]
         public void ReadingDoesNotWrite()
         {
             var service = NewService();
+            service.TryConsume();
             var writesAfterConstruction = _save.SaveCalls;
 
             _ = service.Current;

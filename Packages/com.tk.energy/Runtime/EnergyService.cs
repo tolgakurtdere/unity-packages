@@ -50,6 +50,9 @@ namespace TK.Energy
             _saveKey = saveKey;
             _utcNow = utcNow ?? (() => DateTime.UtcNow);
             _state = Load(startingAmount);
+            // Persisting matters: without it the anchor would restart from "now" on every launch,
+            // so a player who relaunches more often than regenInterval would never regenerate.
+            if (EnsureAnchorPending()) Save();
         }
 
         /// <summary>Units available right now (regeneration since the last access included).</summary>
@@ -107,12 +110,9 @@ namespace TK.Energy
             var previous = _state.count;
             _state.count -= amount;
 
-            // Start the clock ONLY when nothing is pending: restarting a running regen on every
+            // Starts the clock only when nothing is pending: restarting a running regen on every
             // consume would make N losses in a row cost interval x N before the first unit returns.
-            if (_state.nextUnitAtUtcTicks == 0 && _state.count < Max)
-            {
-                _state.nextUnitAtUtcTicks = (_utcNow() + _regenInterval).Ticks;
-            }
+            EnsureAnchorPending();
 
             Save();
             Raise(previous, EnergyChangeReason.Consumed, null);
@@ -136,6 +136,7 @@ namespace TK.Energy
             if (_state.count == previous) return;
 
             if (_state.count >= Max) _state.nextUnitAtUtcTicks = 0;
+            else EnsureAnchorPending();
 
             Save();
             Raise(previous, EnergyChangeReason.Refilled, source);
@@ -195,6 +196,18 @@ namespace TK.Energy
             }
 
             return new EnergyState { count = Mathf.Clamp(startingAmount ?? Max, 0, Max) };
+        }
+
+        // The class invariant is "count < Max implies a pending anchor". Consuming is not the only
+        // way to fall below Max — a partial first-run seed, a refill that lands short, or a game
+        // raising Max in an update all get there too, and an anchorless sub-Max meter never
+        // regenerates again. Returns true when it started the clock, so callers can persist.
+        private bool EnsureAnchorPending()
+        {
+            if (_state.count >= Max || _state.nextUnitAtUtcTicks != 0) return false;
+
+            _state.nextUnitAtUtcTicks = (_utcNow() + _regenInterval).Ticks;
+            return true;
         }
 
         private void Save() => _saveSystem.Save(_saveKey, _state);
