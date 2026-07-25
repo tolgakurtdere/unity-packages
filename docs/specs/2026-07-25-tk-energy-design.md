@@ -113,6 +113,18 @@ Every read recomputes:
 Consuming sets the anchor to `now + regenInterval` **only if none is pending** (adopted rule
 above). This is all pure arithmetic over injected time — fully unit-testable with no waiting.
 
+**Anchor establishment is not consumption's job alone** (amended 2026-07-25, after the Task 2
+review found a deadlock in the original draft). The class invariant is *count < max implies a
+pending anchor*, and three paths reach a sub-max meter without ever consuming: a first-run
+`startingAmount` below max, a `Refill` landing short of max on an anchorless state, and a shipped
+game raising `max` in an update so every previously-full save loads as sub-max. If only
+`TryConsume` ever set the anchor, such a meter would never regenerate — and at
+`startingAmount: 0` it would be *unrecoverable*, since escaping requires a spend and spending
+requires units. One guarded helper therefore starts the clock at every site that can leave the
+meter below max: the constructor (persisting the result — otherwise the anchor restarts on each
+launch and a player who relaunches more often than the interval never regenerates), `TryConsume`,
+and `Refill`.
+
 The app being closed is irrelevant: the count is a function of the clock and the stored anchor, so
 three hours offline yields the correct number on the next read. `Refresh()` exists only so a game
 can force a `Changed` on resume (e.g. from `AppContext.OnAppFocus`) to repaint UI; the arithmetic
