@@ -88,6 +88,19 @@ namespace TK.Energy
             }
         }
 
+        /// <summary>Time until the meter reaches <see cref="Max"/>; zero when it already has.</summary>
+        public TimeSpan TimeUntilFull
+        {
+            get
+            {
+                Advance();
+                if (_state.count >= Max) return TimeSpan.Zero;
+
+                var missing = Max - _state.count;
+                return RemainingToNextUnit() + TimeSpan.FromTicks(_regenInterval.Ticks * (missing - 1));
+            }
+        }
+
         /// <summary>True when <paramref name="amount"/> units could be spent right now.</summary>
         public bool CanSpend(int amount = 1)
         {
@@ -144,6 +157,13 @@ namespace TK.Energy
 
         /// <summary>Fills the meter to <see cref="Max"/>.</summary>
         public void RefillToMax(string source = null) => Refill(Max, source);
+
+        /// <summary>
+        /// Recomputes the meter now, raising <see cref="Changed"/> if time moved it. The
+        /// arithmetic is lazy anyway — this exists so a game can repaint UI on resume, e.g.
+        /// <c>context.OnAppFocus += hasFocus =&gt; { if (hasFocus) energy.Refresh(); };</c>
+        /// </summary>
+        public void Refresh() => Advance();
 
         // Brings the meter up to date with the wall clock. Called at the top of every public
         // member: the count is a function of (stored count, stored anchor, now), so nothing has
