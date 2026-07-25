@@ -173,11 +173,16 @@ namespace TK.Energy
             if (_state.nextUnitAtUtcTicks == 0) return;
 
             var now = _utcNow();
+            var anchorChanged = false;
 
             // A save that claims the next unit is further out than one whole interval is corrupt
             // or tampered with; clamp it so the player can never be locked out permanently.
             var maxAnchorTicks = (now + _regenInterval).Ticks;
-            if (_state.nextUnitAtUtcTicks > maxAnchorTicks) _state.nextUnitAtUtcTicks = maxAnchorTicks;
+            if (_state.nextUnitAtUtcTicks > maxAnchorTicks)
+            {
+                _state.nextUnitAtUtcTicks = maxAnchorTicks;
+                anchorChanged = true;
+            }
 
             var previous = _state.count;
             while (_state.count < Max && now.Ticks >= _state.nextUnitAtUtcTicks)
@@ -188,8 +193,21 @@ namespace TK.Energy
                 _state.nextUnitAtUtcTicks += _regenInterval.Ticks;
             }
 
-            if (_state.count >= Max) _state.nextUnitAtUtcTicks = 0;
-            if (_state.count == previous) return;
+            if (_state.count >= Max && _state.nextUnitAtUtcTicks != 0)
+            {
+                _state.nextUnitAtUtcTicks = 0;
+                anchorChanged = true;
+            }
+
+            if (_state.count == previous)
+            {
+                // The clamp (or the at-Max clear) rewrote the anchor without moving the count.
+                // It must still be persisted: otherwise a corrupt anchor is re-clamped from
+                // scratch every launch and a player with sessions shorter than the interval
+                // never regenerates — the lockout the clamp exists to prevent.
+                if (anchorChanged) Save();
+                return;
+            }
 
             Save();
             Raise(previous, EnergyChangeReason.Regenerated, null);

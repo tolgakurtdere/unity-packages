@@ -72,6 +72,10 @@ namespace TK.Energy.Tests
             Assert.AreEqual(1, _changes.Count, "A single catch-up reports one change, not one per unit.");
             Assert.AreEqual(1, _changes[0].Previous);
             Assert.AreEqual(5, _changes[0].Current);
+
+            service.TryConsume();
+            Assert.AreEqual(4, service.Current,
+                "A cleared anchor means the spend starts a fresh interval instead of being instantly refunded.");
         }
 
         [Test]
@@ -114,6 +118,27 @@ namespace TK.Energy.Tests
 
             Assert.AreEqual(TimeSpan.FromMinutes(30), service.TimeUntilNextUnit,
                 "A corrupted anchor must never lock the player out; it clamps to one interval.");
+
+            _now += Interval;
+            Assert.AreEqual(1, service.Current,
+                "The clamped anchor must produce exactly one unit one interval later — not zero, not two.");
+        }
+
+        [Test]
+        public void ClampedAnchor_IsPersisted_SoShortSessionsStillProgress()
+        {
+            // Without persisting the clamp, every launch would re-clamp from scratch and a player
+            // whose sessions are shorter than the interval would never regenerate at all.
+            _save.Save("energy", new EnergyState { count = 0, nextUnitAtUtcTicks = _now.AddYears(5).Ticks });
+
+            var first = new EnergyService(_save, 5, Interval, "energy", () => _now);
+            _ = first.TimeUntilNextUnit;              // triggers the clamp
+
+            _now += TimeSpan.FromMinutes(20);         // a short session, less than one interval
+            var second = new EnergyService(_save, 5, Interval, "energy", () => _now);
+
+            Assert.AreEqual(TimeSpan.FromMinutes(10), second.TimeUntilNextUnit,
+                "The clamped anchor must survive the reload — otherwise the wait restarts forever.");
         }
 
         [Test]
@@ -126,6 +151,10 @@ namespace TK.Energy.Tests
 
             _now += TimeSpan.FromMinutes(10);
             Assert.AreEqual(TimeSpan.FromMinutes(80), service.TimeUntilFull);
+
+            // First accessor after a boundary: TimeUntilFull must itself bring the meter up to date.
+            _now += TimeSpan.FromMinutes(35);
+            Assert.AreEqual(TimeSpan.FromMinutes(45), service.TimeUntilFull);
         }
 
         [Test]
