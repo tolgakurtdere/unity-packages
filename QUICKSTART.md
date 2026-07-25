@@ -411,6 +411,36 @@ Haptics.Notification(HapticNotification.Success); // Success / Warning / Error
 on non-mobile targets (write the flow once, no `#if`). The toggle is game-owned: persist it in your
 settings service and push it to `Enabled` on boot and on change.
 
+### `com.tk.energy` — lives / energy / stamina / tickets
+
+**When:** you gate play behind a time-regenerating counter resource — present it as lives, energy,
+stamina or tickets. **Requires `com.tk.core`** (installed above).
+
+**Install** (pinned):
+
+```
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.energy#com.tk.energy/0.1.0
+```
+
+**Wire** (in `GameRoot.Awake`):
+
+```csharp
+var energy = new EnergyService(save, max: 5, regenInterval: TimeSpan.FromMinutes(30)); // reuse the app's save system
+Context.Register(energy);
+Context.OnAppFocus += hasFocus => { if (hasFocus) energy.Refresh(); }; // repaint UI on resume
+```
+
+```csharp
+if (energy.CanSpend()) energy.TryConsume();          // gate, then spend — never spend blind
+energy.Refill(1, "ad");                              // e.g. after a rewarded ad
+energy.GrantUnlimited(TimeSpan.FromHours(2), "iap");  // covers play without spending, for a while
+```
+
+**Gotcha:** no countdown ticker ships — poll `energy.TimeUntilNextUnit` from your own `Update` for a
+countdown. `Max` is fixed at construction time; there's no meter-upgrade setter in v1. The built-in
+cheat resistance (an anchor clamp + the cap) does not stop a device-clock roll-forward — see the
+package README's "Cheat resistance" section for the NTP-clock and encrypted-save hardenings.
+
 ### `com.tk.toolbar` — editor quality-of-life
 
 **When:** anytime — it's editor-only, zero-config, zero wiring, no runtime impact. Needs **Unity 6000.3+**.
@@ -445,8 +475,8 @@ the one you need) — there's no cross-package hard dependency.
 
 Be clear-eyed about what has and hasn't run:
 
-- **Unit-tested pure logic:** 493 EditMode tests across the packages (policy, state machines, catalogs,
-  parsing, RTL, selection) run green in the dev harness.
+- **Unit-tested pure logic:** 546 EditMode tests across the packages (policy, state machines, catalogs,
+  parsing, RTL, selection, wall-clock regeneration) run green in the dev harness.
 - **Never run on a device / store / configured project:** the IAP store flow, real MAX ad delivery,
   device notifications, device haptic feedback, all `Samples~`, and Unity Localization's runtime events are **review-verified
   only** — never compiled/exercised in the harness. Your **first integration is their first real run**;

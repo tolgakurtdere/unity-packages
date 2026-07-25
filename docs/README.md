@@ -30,6 +30,7 @@ Some packages have only a plan: for those, the plan *is* the design record (a se
 | core 0.6.0 (transition curtain) | [`specs/2026-07-23-tk-core-v0.6-transition-curtain-design.md`](specs/2026-07-23-tk-core-v0.6-transition-curtain-design.md) | [`plans/2026-07-23-tk-core-v0.6.md`](plans/2026-07-23-tk-core-v0.6.md) |
 | haptics 0.2.0 (usage classification) | [`specs/2026-07-23-tk-haptics-v0.2-design.md`](specs/2026-07-23-tk-haptics-v0.2-design.md) | [`plans/2026-07-23-tk-haptics-v0.2.md`](plans/2026-07-23-tk-haptics-v0.2.md) |
 | core 0.7.0 (pre-covered boot) | [`specs/2026-07-24-tk-core-v0.7-pre-covered-boot-design.md`](specs/2026-07-24-tk-core-v0.7-pre-covered-boot-design.md) | [`plans/2026-07-24-tk-core-v0.7.md`](plans/2026-07-24-tk-core-v0.7.md) |
+| energy | [`specs/2026-07-25-tk-energy-design.md`](specs/2026-07-25-tk-energy-design.md) | [`plans/2026-07-25-tk-energy-v0.1.md`](plans/2026-07-25-tk-energy-v0.1.md) |
 
 ## Dependency versions
 

@@ -35,6 +35,7 @@ Rule of thumb: **if it belongs on the Settings screen as a free on/off/volume th
 | `com.tk.localization` | 0.1.0 | Localization framework on `com.unity.localization`: per-locale TMP font swapping, RTL text-shaping pipeline (Arabic/Farsi), injectable locale selection/persistence; standalone (no `com.tk.*` deps), no scoped registries |
 | `com.tk.audio` | 0.4.1 | Audio framework: Music/Sfx channels + game-owned settings, ref-counted temporary mute (ads seam), pooled one-shot SFX (variations/pitch/retrigger throttle), crossfading music with playlists + per-entry Addressables for music; requires `com.tk.core` (declared in the manifest since 0.4.1). Play-mode verified in game-shikaku |
 | `com.tk.haptics` | 0.2.0 | Cross-platform haptic feedback: `Impact` / `Selection` / `Notification` with an enable toggle + per-type throttling; native iOS (Taptic) + Android (Vibrator) backends behind a testable seam, no-op fallback; standalone (no `com.tk.*` deps), no scoped registries. Android vibrations are classified by `VibrationAttributes` usage (API 33+) so gameplay/notification haptics are not gated by the OS touch-vibration setting, plus a `SystemTouchVibrationDisabled` advisory for settings-screen hints. Device-verified on Android 14 |
+| `com.tk.energy` | 0.1.0 | Time-regenerating counter resource (lives / energy / stamina / tickets): wall-clock regeneration with no background tick, consume/refill/unlimited-window API, `ISaveSystem` persistence and an injectable UTC clock; requires `com.tk.core` |
 
 ## Planned features in shipped packages
 
@@ -90,6 +91,10 @@ Backlog derived from the g-brain MasterAudio usage teardown (`PlaySoundAndForget
 - **Custom vibration patterns** — arbitrary duration/amplitude arrays beyond the fixed Impact/Notification taxonomy. Trigger: a game wanting bespoke patterns (e.g. rhythm).
 - **Continuous / scripted haptics** — sustained or Core-Haptics-style (iOS AHAP) patterns. Trigger: a game needing richer haptic design.
 
+### com.tk.energy
+- **Per-second countdown ticker helper (trigger-gated)** — a ref-counted "tick while UI is visible" helper, the reusable form of the loop each consumer writes around `TimeUntilNextUnit`. Promote once a second consumer has written it (same discipline that produced the core 0.3.0 tab bar).
+- **Mutable `Max`** — meter upgrades ("+1 life" permanent unlock). `Max` is constructor-fixed in v1; adding a setter is additive.
+
 ## Candidate new packages
 
 Ordered by recommended priority. Each would follow the standard flow: brainstorm → spec → plan → subagent-driven execution with per-task + whole-branch review.
@@ -100,12 +105,6 @@ Landed as the `TransitionCurtain` addition to `TK.Core.UI` rather than a standal
 ### 2. com.tk.logging (low priority)
 Logger façade: levels, categories, release stripping, sink routing (console + optional forward to analytics/crashlytics).
 - **Reusable mechanism:** level/category filtering, release-build stripping, sink fan-out. **Game supplies:** sink choice. Lower priority — `Debug.Log` suffices until category filtering / release stripping / crash-forwarding is actually needed.
-
-### 3. com.tk.energy (was `com.tk.lives`; trigger pulled 2026-07-25 — design approved, in implementation)
-Time-regenerating counter resource: count + max, one unit per fixed interval computed from the wall clock (no background tick), consumed per action, optional unlimited window. Persisted via `ISaveSystem`; injectable UTC clock. Generic on purpose — a game presents it as lives, energy, stamina, or tickets.
-- **Reusable mechanism:** counting/regen/persistence/gating seams. **Game supplies:** max, interval, when to consume, refill sources, UI.
-- **Consumer:** game-shikaku is adding a life system. Design approved 2026-07-25 — see `docs/specs/2026-07-25-tk-energy-design.md` (renamed from `lives` because the mechanism is skin-neutral; the BT5 `LifeManager`/`NtpTimeProvider` reference was reviewed and what was adopted vs. rejected is recorded there).
-- **Deferred out of v1 (trigger-gated):** a ref-counted per-second countdown ticker helper — promote once a second consumer has written the same UI loop; mutable `Max` for meter upgrades.
 
 ## Notes
 
