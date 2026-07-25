@@ -101,10 +101,11 @@ Landed as the `TransitionCurtain` addition to `TK.Core.UI` rather than a standal
 Logger façade: levels, categories, release stripping, sink routing (console + optional forward to analytics/crashlytics).
 - **Reusable mechanism:** level/category filtering, release-build stripping, sink fan-out. **Game supplies:** sink choice. Lower priority — `Debug.Log` suffices until category filtering / release stripping / crash-forwarding is actually needed.
 
-### 3. com.tk.lives (working name — trigger pulled 2026-07-24; in brainstorm)
-Lives/energy system: count + max, UTC-timestamp regeneration (computed on load/focus via `AppContext.OnAppFocus`, no background tick), consume-on-lose via `OnGameEnded`, refill seams (rewarded ad / coins / IAP), optional infinite-lives window. Persisted via `ISaveSystem`; clock-cheat clamped on load.
-- **Reusable mechanism:** counting/regen/persistence/gating seams. **Game supplies:** max, costs, refill sources, UI.
-- **Consumer now exists (2026-07-24):** game-shikaku is adding a life system, so this moves into design (brainstorm → spec → plan) rather than staying parked. Open questions for the brainstorm: the package name is being reconsidered (`lives` vs. an energy/stamina-neutral name), and whether the system replaces or coexists with shikaku's existing level-timer + paid-continue pressure.
+### 3. com.tk.energy (was `com.tk.lives`; trigger pulled 2026-07-25 — design approved, in implementation)
+Time-regenerating counter resource: count + max, one unit per fixed interval computed from the wall clock (no background tick), consumed per action, optional unlimited window. Persisted via `ISaveSystem`; injectable UTC clock. Generic on purpose — a game presents it as lives, energy, stamina, or tickets.
+- **Reusable mechanism:** counting/regen/persistence/gating seams. **Game supplies:** max, interval, when to consume, refill sources, UI.
+- **Consumer:** game-shikaku is adding a life system. Design approved 2026-07-25 — see `docs/specs/2026-07-25-tk-energy-design.md` (renamed from `lives` because the mechanism is skin-neutral; the BT5 `LifeManager`/`NtpTimeProvider` reference was reviewed and what was adopted vs. rejected is recorded there).
+- **Deferred out of v1 (trigger-gated):** a ref-counted per-second countdown ticker helper — promote once a second consumer has written the same UI loop; mutable `Max` for meter upgrades.
 
 ## Notes
 
