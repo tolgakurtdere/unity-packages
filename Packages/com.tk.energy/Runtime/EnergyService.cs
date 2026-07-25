@@ -75,6 +75,28 @@ namespace TK.Energy
             }
         }
 
+        /// <summary>True while an unlimited window is running: play is covered without spending.</summary>
+        public bool HasUnlimited
+        {
+            get
+            {
+                Advance();
+                return _state.unlimitedUntilUtcTicks != 0;
+            }
+        }
+
+        /// <summary>When the unlimited window ends, or null when none is running.</summary>
+        public DateTime? UnlimitedUntilUtc
+        {
+            get
+            {
+                Advance();
+                return _state.unlimitedUntilUtcTicks == 0
+                    ? null
+                    : new DateTime(_state.unlimitedUntilUtcTicks, DateTimeKind.Utc);
+            }
+        }
+
         /// <summary>
         /// Time until one more unit arrives; <see cref="TimeSpan.Zero"/> when the meter is full.
         /// Poll this from your own UI for a countdown — the package ships no ticker.
@@ -105,6 +127,7 @@ namespace TK.Energy
         public bool CanSpend(int amount = 1)
         {
             Advance();
+            if (_state.unlimitedUntilUtcTicks != 0) return true;
             return amount >= 0 && _state.count >= amount;
         }
 
@@ -118,6 +141,8 @@ namespace TK.Energy
 
             Advance();
             if (amount == 0) return true;
+            // A running window covers play without touching the meter.
+            if (_state.unlimitedUntilUtcTicks != 0) return true;
             if (_state.count < amount) return false;
 
             var previous = _state.count;
@@ -159,6 +184,25 @@ namespace TK.Energy
         public void RefillToMax(string source = null) => Refill(Max, source);
 
         /// <summary>
+        /// Starts an unlimited window, or extends a running one by <paramref name="duration"/>.
+        /// While it runs, play costs nothing; regeneration and refills carry on underneath.
+        /// </summary>
+        public void GrantUnlimited(TimeSpan duration, string source = null)
+        {
+            if (duration <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(duration), "Duration must be positive.");
+
+            Advance();
+
+            var from = _state.unlimitedUntilUtcTicks != 0
+                ? new DateTime(_state.unlimitedUntilUtcTicks, DateTimeKind.Utc)
+                : _utcNow();
+            _state.unlimitedUntilUtcTicks = (from + duration).Ticks;
+
+            Save();
+            Raise(_state.count, EnergyChangeReason.UnlimitedGranted, source);
+        }
+
+        /// <summary>
         /// Recomputes the meter now, raising <see cref="Changed"/> if time moved it. The
         /// arithmetic is lazy anyway — this exists so a game can repaint UI on resume, e.g.
         /// <c>context.OnAppFocus += hasFocus =&gt; { if (hasFocus) energy.Refresh(); };</c>
@@ -170,9 +214,17 @@ namespace TK.Energy
         // to run while the app is closed. Persists and raises ONLY when something moved.
         private void Advance()
         {
+            var now = _utcNow();
+
+            if (_state.unlimitedUntilUtcTicks != 0 && now.Ticks >= _state.unlimitedUntilUtcTicks)
+            {
+                _state.unlimitedUntilUtcTicks = 0;
+                Save();
+                Raise(_state.count, EnergyChangeReason.UnlimitedExpired, null);
+            }
+
             if (_state.nextUnitAtUtcTicks == 0) return;
 
-            var now = _utcNow();
             var anchorChanged = false;
 
             // A save that claims the next unit is further out than one whole interval is corrupt
