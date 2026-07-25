@@ -279,15 +279,19 @@ namespace TK.Energy.Tests
         [Test]
         public void ExpiryAndRegeneration_InOneRead_ReportBothInOrder()
         {
-            // The only path that emits two Changed events and would perform two saves in one
-            // Advance() — the composition of the regen and unlimited mechanisms.
+            // The only path where expiry and regeneration land in one Advance() — the composition
+            // of the regen and unlimited mechanisms. It is also the only path that could write
+            // twice, so the save count is asserted here rather than left to a one-off measurement.
             var service = NewService(startingAmount: 2);
             service.GrantUnlimited(TimeSpan.FromMinutes(10));
             _changes.Clear();
+            var writesBefore = _save.SaveCalls;
 
             _now += TimeSpan.FromMinutes(40);   // window lapsed at +10m; one regen interval at +30m
 
             Assert.AreEqual(3, service.Current);
+            Assert.AreEqual(writesBefore + 1, _save.SaveCalls,
+                "Expiry and regeneration in one Advance() must persist once, not once per mechanism.");
             Assert.AreEqual(2, _changes.Count);
             Assert.AreEqual(EnergyChangeReason.UnlimitedExpired, _changes[0].Reason);
             Assert.AreEqual(_changes[0].Previous, _changes[0].Current, "Expiry moves no units.");

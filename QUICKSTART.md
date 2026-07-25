@@ -477,7 +477,7 @@ the one you need) — there's no cross-package hard dependency.
 
 Be clear-eyed about what has and hasn't run:
 
-- **Unit-tested pure logic:** 546 EditMode tests across the packages (policy, state machines, catalogs,
+- **Unit-tested pure logic:** 548 EditMode tests across the packages (policy, state machines, catalogs,
   parsing, RTL, selection, wall-clock regeneration) run green in the dev harness.
 - **Never run on a device / store / configured project:** the IAP store flow, real MAX ad delivery,
   device notifications, device haptic feedback, all `Samples~`, and Unity Localization's runtime events are **review-verified
