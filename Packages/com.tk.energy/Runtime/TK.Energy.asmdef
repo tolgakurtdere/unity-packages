@@ -1,0 +1,6 @@
+{
+  "name": "TK.Energy",
+  "rootNamespace": "TK.Energy",
+  "references": ["TK.Core.Save"],
+  "autoReferenced": true
+}

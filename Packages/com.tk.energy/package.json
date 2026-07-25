@@ -1,0 +1,15 @@
+{
+  "name": "com.tk.energy",
+  "version": "0.1.0",
+  "displayName": "TK Energy",
+  "description": "Time-regenerating counter resource (lives / energy / stamina / tickets): count + max, one unit per fixed interval computed from the wall clock, consume-per-action, optional unlimited window. Persisted through com.tk.core's ISaveSystem; injectable UTC clock.",
+  "unity": "6000.0",
+  "dependencies": {
+    "com.tk.core": "0.1.0"
+  },
+  "author": {
+    "name": "Tolga Kurtdere",
+    "url": "https://github.com/tolgakurtdere"
+  },
+  "keywords": ["tk", "energy", "lives", "stamina", "regeneration"]
+}
