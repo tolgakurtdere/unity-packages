@@ -21,6 +21,11 @@ namespace TK.Energy.Tests
             SaveCalls++;
         }
 
+        // Diverges from PlayerPrefsJsonSaveSystem.Load: that implementation catches a
+        // deserialization failure (logs a warning, returns defaultValue) and also coalesces a
+        // null result to defaultValue. This fake does neither — malformed JSON propagates the
+        // exception out of Load, and a null result comes back as null. A "corrupt save falls
+        // back to a fresh meter" test written against this fake would not reflect production.
         public T Load<T>(string key, T defaultValue = default)
             => _data.TryGetValue(key, out var json) ? JsonUtility.FromJson<T>(json) : defaultValue;
 

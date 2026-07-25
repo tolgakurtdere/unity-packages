@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using TK.Energy;
 
@@ -12,15 +13,17 @@ namespace TK.Energy.Tests
         public void EnergyState_SurvivesAJsonRoundTrip()
         {
             var saveSystem = new FakeSaveSystem();
-            var state = new EnergyState { count = 3, nextUnitAtUtcTicks = 123456789L, unlimitedUntilUtcTicks = 987654321L };
+            var nextUnitAtUtcTicks = new DateTime(2026, 7, 25, 12, 0, 0, DateTimeKind.Utc).Ticks;
+            var unlimitedUntilUtcTicks = new DateTime(2026, 7, 25, 14, 30, 0, DateTimeKind.Utc).Ticks;
+            var state = new EnergyState { count = 3, nextUnitAtUtcTicks = nextUnitAtUtcTicks, unlimitedUntilUtcTicks = unlimitedUntilUtcTicks };
 
             saveSystem.Save("k", state);
             var loaded = saveSystem.Load<EnergyState>("k");
 
             Assert.AreNotSame(state, loaded, "The fake must serialize, not hand back the same instance.");
             Assert.AreEqual(3, loaded.count);
-            Assert.AreEqual(123456789L, loaded.nextUnitAtUtcTicks);
-            Assert.AreEqual(987654321L, loaded.unlimitedUntilUtcTicks);
+            Assert.AreEqual(nextUnitAtUtcTicks, loaded.nextUnitAtUtcTicks);
+            Assert.AreEqual(unlimitedUntilUtcTicks, loaded.unlimitedUntilUtcTicks);
         }
 
         [Test]
