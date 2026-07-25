@@ -1,0 +1,205 @@
+using System;
+using TK.Core.Save;
+using UnityEngine;
+
+namespace TK.Energy
+{
+    /// <summary>
+    /// A time-regenerating counter resource: <see cref="Current"/> of <see cref="Max"/> units,
+    /// one refilling per <c>regenInterval</c> of wall-clock time, spent per action. Generic on
+    /// purpose — present it as lives, energy, stamina or tickets. The meter is derived, not
+    /// ticked: the count is recomputed from the clock on every access, so hours spent with the
+    /// app closed are accounted for with no background work.
+    /// Plain class: construct one in your composition root, keep it, and wire game events to it
+    /// (this package never subscribes to anything itself).
+    /// </summary>
+    public sealed class EnergyService
+    {
+        private readonly ISaveSystem _saveSystem;
+        private readonly string _saveKey;
+        private readonly Func<DateTime> _utcNow;
+        private readonly TimeSpan _regenInterval;
+        private readonly EnergyState _state;
+
+        /// <summary>Cap the meter refills to. Fixed for the life of the service.</summary>
+        public int Max { get; }
+
+        /// <summary>Raised once per real state movement, never for a no-op.</summary>
+        public event Action<EnergyChange> Changed;
+
+        /// <param name="saveSystem">Where the state persists. Package-owned domain state, not a settings toggle.</param>
+        /// <param name="max">Cap, at least 1.</param>
+        /// <param name="regenInterval">Wall-clock time per regenerated unit; must be positive.</param>
+        /// <param name="saveKey">Distinct keys give a game several independent resources.</param>
+        /// <param name="utcNow">Clock seam; defaults to <c>DateTime.UtcNow</c>. Inject an NTP-backed provider to harden against device-clock tampering.</param>
+        /// <param name="startingAmount">First-run seed, clamped to 0..max. Null starts full.</param>
+        public EnergyService(
+            ISaveSystem saveSystem,
+            int max,
+            TimeSpan regenInterval,
+            string saveKey = "energy",
+            Func<DateTime> utcNow = null,
+            int? startingAmount = null)
+        {
+            _saveSystem = saveSystem ?? throw new ArgumentNullException(nameof(saveSystem));
+            if (max < 1) throw new ArgumentOutOfRangeException(nameof(max), "Max must be at least 1.");
+            if (regenInterval <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(regenInterval), "Regen interval must be positive.");
+
+            Max = max;
+            _regenInterval = regenInterval;
+            _saveKey = saveKey;
+            _utcNow = utcNow ?? (() => DateTime.UtcNow);
+            _state = Load(startingAmount);
+        }
+
+        /// <summary>Units available right now (regeneration since the last access included).</summary>
+        public int Current
+        {
+            get
+            {
+                Advance();
+                return _state.count;
+            }
+        }
+
+        /// <summary>True when the meter is at <see cref="Max"/>.</summary>
+        public bool IsFull
+        {
+            get
+            {
+                Advance();
+                return _state.count >= Max;
+            }
+        }
+
+        /// <summary>
+        /// Time until one more unit arrives; <see cref="TimeSpan.Zero"/> when the meter is full.
+        /// Poll this from your own UI for a countdown — the package ships no ticker.
+        /// </summary>
+        public TimeSpan TimeUntilNextUnit
+        {
+            get
+            {
+                Advance();
+                return RemainingToNextUnit();
+            }
+        }
+
+        /// <summary>True when <paramref name="amount"/> units could be spent right now.</summary>
+        public bool CanSpend(int amount = 1)
+        {
+            Advance();
+            return amount >= 0 && _state.count >= amount;
+        }
+
+        /// <summary>
+        /// Spends <paramref name="amount"/> units if they are available. Returns false and changes
+        /// nothing when short — running out is a normal outcome, not an error, so nothing is logged.
+        /// </summary>
+        public bool TryConsume(int amount = 1)
+        {
+            if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount), "Amount cannot be negative.");
+
+            Advance();
+            if (amount == 0) return true;
+            if (_state.count < amount) return false;
+
+            var previous = _state.count;
+            _state.count -= amount;
+
+            // Start the clock ONLY when nothing is pending: restarting a running regen on every
+            // consume would make N losses in a row cost interval x N before the first unit returns.
+            if (_state.nextUnitAtUtcTicks == 0 && _state.count < Max)
+            {
+                _state.nextUnitAtUtcTicks = (_utcNow() + _regenInterval).Ticks;
+            }
+
+            Save();
+            Raise(previous, EnergyChangeReason.Consumed, null);
+            return true;
+        }
+
+        /// <summary>
+        /// Grants units, clamped to <see cref="Max"/>. <paramref name="source"/> is your own tag
+        /// (e.g. "ad", "iap") — it is passed through on <see cref="Changed"/> and reported nowhere
+        /// by this package.
+        /// </summary>
+        public void Refill(int amount, string source = null)
+        {
+            if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount), "Amount cannot be negative.");
+
+            Advance();
+            if (amount == 0) return;
+
+            var previous = _state.count;
+            _state.count = Mathf.Min(_state.count + amount, Max);
+            if (_state.count == previous) return;
+
+            if (_state.count >= Max) _state.nextUnitAtUtcTicks = 0;
+
+            Save();
+            Raise(previous, EnergyChangeReason.Refilled, source);
+        }
+
+        /// <summary>Fills the meter to <see cref="Max"/>.</summary>
+        public void RefillToMax(string source = null) => Refill(Max, source);
+
+        // Brings the meter up to date with the wall clock. Called at the top of every public
+        // member: the count is a function of (stored count, stored anchor, now), so nothing has
+        // to run while the app is closed. Persists and raises ONLY when something moved.
+        private void Advance()
+        {
+            if (_state.nextUnitAtUtcTicks == 0) return;
+
+            var now = _utcNow();
+
+            // A save that claims the next unit is further out than one whole interval is corrupt
+            // or tampered with; clamp it so the player can never be locked out permanently.
+            var maxAnchorTicks = (now + _regenInterval).Ticks;
+            if (_state.nextUnitAtUtcTicks > maxAnchorTicks) _state.nextUnitAtUtcTicks = maxAnchorTicks;
+
+            var previous = _state.count;
+            while (_state.count < Max && now.Ticks >= _state.nextUnitAtUtcTicks)
+            {
+                _state.count++;
+                // Advance by exactly one interval rather than restarting from now, so the
+                // leftover time already served carries into the next unit instead of being lost.
+                _state.nextUnitAtUtcTicks += _regenInterval.Ticks;
+            }
+
+            if (_state.count >= Max) _state.nextUnitAtUtcTicks = 0;
+            if (_state.count == previous) return;
+
+            Save();
+            Raise(previous, EnergyChangeReason.Regenerated, null);
+        }
+
+        private TimeSpan RemainingToNextUnit()
+        {
+            if (_state.nextUnitAtUtcTicks == 0) return TimeSpan.Zero;
+
+            var remaining = new DateTime(_state.nextUnitAtUtcTicks, DateTimeKind.Utc) - _utcNow();
+            return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
+        }
+
+        private EnergyState Load(int? startingAmount)
+        {
+            if (_saveSystem.HasKey(_saveKey))
+            {
+                var loaded = _saveSystem.Load<EnergyState>(_saveKey);
+                if (loaded != null)
+                {
+                    loaded.count = Mathf.Clamp(loaded.count, 0, Max);
+                    return loaded;
+                }
+            }
+
+            return new EnergyState { count = Mathf.Clamp(startingAmount ?? Max, 0, Max) };
+        }
+
+        private void Save() => _saveSystem.Save(_saveKey, _state);
+
+        private void Raise(int previous, EnergyChangeReason reason, string source)
+            => Changed?.Invoke(new EnergyChange(previous, _state.count, reason, source));
+    }
+}
