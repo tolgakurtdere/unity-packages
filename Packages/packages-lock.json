@@ -52,6 +52,14 @@
         "com.unity.ugui": "2.0.0"
       }
     },
+    "com.tk.energy": {
+      "version": "file:com.tk.energy",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {
+        "com.tk.core": "0.1.0"
+      }
+    },
     "com.tk.haptics": {
       "version": "file:com.tk.haptics",
       "depth": 0,
