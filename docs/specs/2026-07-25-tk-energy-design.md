@@ -108,7 +108,10 @@ Every read recomputes:
    interval — so leftover time carries into the next unit instead of being discarded.
 3. On reaching `max`, the anchor is cleared (a full meter has no pending unit).
 4. Clamp: if the loaded anchor is later than `now + regenInterval`, it is reset to
-   `now + regenInterval`.
+   `now + regenInterval` — **and that rewrite is persisted even when no unit was credited**
+   (amended 2026-07-25, Task 3 review). Without persisting, a corrupt anchor is re-clamped from
+   scratch on every launch, so a player whose sessions are shorter than one interval never
+   regenerates — the exact lockout the clamp exists to prevent.
 
 Consuming sets the anchor to `now + regenInterval` **only if none is pending** (adopted rule
 above). This is all pure arithmetic over injected time — fully unit-testable with no waiting.
