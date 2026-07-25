@@ -127,8 +127,12 @@ namespace TK.Energy
         public bool CanSpend(int amount = 1)
         {
             Advance();
+            // Validity first: a negative amount is never spendable, window or not — otherwise
+            // the documented "gate with CanSpend, then TryConsume" pattern would hand callers a
+            // true that TryConsume answers with an exception.
+            if (amount < 0) return false;
             if (_state.unlimitedUntilUtcTicks != 0) return true;
-            return amount >= 0 && _state.count >= amount;
+            return _state.count >= amount;
         }
 
         /// <summary>
@@ -281,12 +285,20 @@ namespace TK.Energy
                 if (loaded != null)
                 {
                     loaded.count = Mathf.Clamp(loaded.count, 0, Max);
+                    loaded.nextUnitAtUtcTicks = SanitizeTicks(loaded.nextUnitAtUtcTicks);
+                    loaded.unlimitedUntilUtcTicks = SanitizeTicks(loaded.unlimitedUntilUtcTicks);
                     return loaded;
                 }
             }
 
             return new EnergyState { count = Mathf.Clamp(startingAmount ?? Max, 0, Max) };
         }
+
+        // A tick value outside DateTime's range cannot be a real timestamp — it is a corrupt or
+        // tampered save. Discarding it is the safe direction: an unlimited window that could never
+        // expire would grant free play forever, and constructing a DateTime from it would throw.
+        private static long SanitizeTicks(long ticks)
+            => ticks < 0 || ticks > DateTime.MaxValue.Ticks ? 0 : ticks;
 
         // The class invariant is "count < Max implies a pending anchor". Consuming is not the only
         // way to fall below Max — a partial first-run seed, a refill that lands short, or a game
