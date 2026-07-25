@@ -36,6 +36,9 @@ package is too.
 
 - Client-side cheat resistance is a corrupted-anchor clamp plus the cap. It does not defeat a
   device-clock roll-forward; the README documents the NTP clock and encrypted-save mitigations.
-  The package is deliberately not server-authoritative.
+  The package is deliberately not server-authoritative. Loaded save ticks are also range-checked
+  (an out-of-range value is discarded to 0), but that is a load-time safety check, not a tamper
+  defense — an in-range hand-edited value (e.g. a far-future unlimited-window expiry) passes
+  through unchanged and needs the encrypted-save mitigation above.
 - No countdown ticker ships in v1: `TimeUntilNextUnit` is polled by your own UI. A ref-counted
   ticker helper is recorded in the ROADMAP, gated on a second consumer wanting the same loop.

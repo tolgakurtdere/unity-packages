@@ -85,6 +85,17 @@ _energy.Changed += change =>
     Analytics.LogEvent("energy_changed", ("reason", change.Reason), ("source", change.Source));
 ```
 
+### Constructor
+
+| Parameter | Default | Precondition / behavior |
+| --- | --- | --- |
+| `saveSystem` | *(required)* | Throws `ArgumentNullException` if null. Reuse the app's one `ISaveSystem` instance — don't construct a second one. |
+| `max` | *(required)* | Throws `ArgumentOutOfRangeException` if `< 1`. Fixed for the life of the service — no setter in v1. |
+| `regenInterval` | *(required)* | Throws `ArgumentOutOfRangeException` if `<= TimeSpan.Zero`. Wall-clock time per regenerated unit. |
+| `saveKey` | `"energy"` | Distinct keys give a game several independent resources from the same package. Two `EnergyService`s constructed with the **same** key are two independent **in-memory** copies of the same save slot, not a shared one — whichever saves last simply overwrites the other (last-write-wins), so don't do this by accident. |
+| `utcNow` | `null` → `() => DateTime.UtcNow` | Clock seam. Inject an NTP-backed provider to harden against device-clock tampering (see Cheat resistance below). |
+| `startingAmount` | `null` → starts full | Clamped to `0..max`. Honoured **only on first run**: once a save exists under `saveKey`, `Load` returns the saved state early, so changing `startingAmount` in a later update is a silent no-op for existing players — it only affects players who install after the change. |
+
 ## How regeneration works
 
 Persisted state is three fields: `count`, `nextUnitAtUtcTicks` (0 = nothing pending — the meter is
@@ -115,13 +126,24 @@ was closed. (`Max` is a plain constructor-fixed value and needs no such refresh.
   persisting the correction, a corrupt anchor would be re-clamped from scratch on every launch, and a
   player whose sessions are shorter than one interval would never regenerate — the exact lockout the
   clamp exists to prevent.
+- **A read is not always pure.** Every getter above calls `Advance()` first, so any of them —
+  `Current`, `IsFull`, `TimeUntilNextUnit`, `TimeUntilFull`, `CanSpend`, not just the mutating
+  methods — can persist through `ISaveSystem` and raise `Changed` synchronously, on a plain read,
+  with no state change from your side. This isn't only true for unlimited-window expiry (below); a
+  pending regeneration crossing its anchor on the very read that observes it does the same. Avoid
+  re-entering the service from inside a `Changed` handler (e.g. calling back into this
+  `EnergyService` while handling a `Changed` raised by that same `Advance()`) — doing so partway
+  through an expiry-triggered raise can interact badly with the anchor clamp.
 - **`TimeUntilNextUnit`** is `TimeSpan.Zero` when full, otherwise the remaining time to the anchor.
   **`TimeUntilFull`** is `TimeUntilNextUnit` plus one whole `regenInterval` for every additional unit
   still missing beyond the next one.
-- **A loaded save is sanitized.** If either persisted tick field is outside `DateTime`'s valid range
-  (a corrupt or tampered value), it's discarded back to 0 rather than used — this is what stops a
-  tampered save from granting a never-expiring unlimited window (constructing a `DateTime` from an
-  out-of-range tick value would also throw, so discarding is the safe direction either way).
+- **A loaded save is range-checked, nothing more.** If either persisted tick field is outside
+  `DateTime`'s valid range, it's discarded back to 0 rather than used — because constructing a
+  `DateTime` from an out-of-range tick value would throw, discarding is the only safe direction.
+  This is **not** a tamper defense: a hand-edited, **in-range** far-future value (e.g.
+  `unlimitedUntilUtcTicks` set to a date decades out) passes through unchanged and grants free play
+  until then. Stopping that needs an encrypting or signing `ISaveSystem` (see Cheat resistance
+  below), not this check.
 
 ### Unlimited window
 
@@ -173,8 +195,8 @@ second is a property of your save backend, not this service), but the seams for 
 
 ## Testing
 
-The package ships 52 EditMode tests — `EnergyDataTypeTests` (2), `EnergyServiceTests` (20),
-`EnergyRegenTests` (11), `EnergyUnlimitedTests` (19) — covering persistence round-trips (including an
+The package ships 54 EditMode tests — `EnergyDataTypeTests` (2), `EnergyServiceTests` (20),
+`EnergyRegenTests` (11), `EnergyUnlimitedTests` (21) — covering persistence round-trips (including an
 app-closed-for-hours simulation via an injected clock), the anchor rules above, `Refill`/`RefillToMax`
 clamping, the unlimited window, and `Changed` event correctness. All run with an injected clock, so
 nothing waits on real time. Add `"testables": ["com.tk.energy"]` to your project's manifest (see
@@ -184,16 +206,24 @@ Install above) to run them from your own Test Runner.
 
 - **`Max` is fixed at construction.** There is no setter in v1 — a meter-upgrade feature ("+1 life")
   needs a new `EnergyService` (or a future package version); see the ROADMAP.
-- **`CanSpend` never throws; `TryConsume`/`Refill`/`GrantUnlimited` do on a negative argument.**
+- **`CanSpend` never throws; `TryConsume`/`Refill`/`GrantUnlimited` do on an invalid argument.**
   `CanSpend` checks `amount < 0` before the unlimited-window branch and simply returns `false` — it
   will never hand back a `true` that `TryConsume` would then throw on. But calling `TryConsume` or
   `Refill` directly with a negative amount throws `ArgumentOutOfRangeException` regardless of window
   state; gate with `CanSpend` first rather than trusting a raw negative through.
-  `GrantUnlimited(duration)` likewise throws if `duration` isn't positive.
+  `GrantUnlimited(duration)` likewise throws if `duration` isn't positive — zero included, not just
+  negative.
 - **Running out is not an error.** `TryConsume` returns `false` and changes nothing when short —
-  nothing is logged. Gate with `CanSpend` first if you want to avoid the call entirely.
+  nothing is logged. Gate with `CanSpend` first if you want to avoid the call entirely. Symmetrically,
+  a `Refill` that moves nothing (a zero amount, or any amount on an already-full meter) raises
+  nothing either — gate on `IsFull` first if you need to detect that case yourself.
 - **Distinct `saveKey`s give you independent resources** from the same package — construct a second
   `EnergyService` with a different `saveKey` for a second counter (e.g. lives + tickets).
+- **`Refresh()` is optional.** Every read is already lazy and self-updating, so nothing requires
+  calling it. It exists for the case where you want a `Changed` notification without needing a
+  return value (e.g. repainting UI on app resume), and — like every other member — it raises
+  `Changed` only when time actually moved something; calling it when nothing changed is a silent
+  no-op.
 - **The package never touches `TK.Core.App`.** It has no opinion on app focus or level gating — wire
   `Refresh()` to your own resume hook and `CanSpend`/`TryConsume` to your own level-start/loss hooks
   (see Consumer wiring above).

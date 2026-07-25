@@ -156,6 +156,12 @@ provider fits the seam as-is), and/or pass an `ISaveSystem` implementation that 
 its payload (BT5 wraps values in `SafeInt` + obfuscated PlayerPrefs). The package is explicitly not
 server-authoritative, and the README says so.
 
+A loaded save's `nextUnitAtUtcTicks`/`unlimitedUntilUtcTicks` are also range-checked against
+`DateTime`'s valid range and discarded to 0 if outside it — but that guard exists because
+constructing a `DateTime` from an out-of-range tick would throw, not as a tamper defense: an
+**in-range** hand-edited value (e.g. an `unlimitedUntilUtcTicks` decades in the future) passes
+through verbatim. Only the encrypting/signing `ISaveSystem` mitigation above defends against that.
+
 ## Consumer wiring (game-shikaku, reference)
 
 ```csharp

@@ -174,7 +174,10 @@ namespace TK.Energy
             if (amount == 0) return;
 
             var previous = _state.count;
-            _state.count = Mathf.Min(_state.count + amount, Max);
+            // long arithmetic: amount is caller-supplied and only validated >= 0, so a huge value
+            // (e.g. int.MaxValue) would overflow int addition and wrap negative, and a negative
+            // count escapes every downstream guard and gets persisted, bricking the meter.
+            _state.count = (int)Math.Min((long)_state.count + amount, Max);
             if (_state.count == previous) return;
 
             if (_state.count >= Max) _state.nextUnitAtUtcTicks = 0;
@@ -220,14 +223,25 @@ namespace TK.Energy
         {
             var now = _utcNow();
 
+            // Tracked alongside anchorChanged below so expiry, the anchor clamp/clear, and a
+            // regenerated count all fold into the same single Save() at the bottom of this method
+            // — never more than one write per Advance() call, however many of the three moved.
+            var unlimitedChanged = false;
+
             if (_state.unlimitedUntilUtcTicks != 0 && now.Ticks >= _state.unlimitedUntilUtcTicks)
             {
                 _state.unlimitedUntilUtcTicks = 0;
-                Save();
+                unlimitedChanged = true;
                 Raise(_state.count, EnergyChangeReason.UnlimitedExpired, null);
             }
 
-            if (_state.nextUnitAtUtcTicks == 0) return;
+            if (_state.nextUnitAtUtcTicks == 0)
+            {
+                // Nothing regen-related pending: still persist an expiry detected just above,
+                // since this early return is the only exit that reaches it.
+                if (unlimitedChanged) Save();
+                return;
+            }
 
             var anchorChanged = false;
 
@@ -257,11 +271,12 @@ namespace TK.Energy
 
             if (_state.count == previous)
             {
-                // The clamp (or the at-Max clear) rewrote the anchor without moving the count.
-                // It must still be persisted: otherwise a corrupt anchor is re-clamped from
-                // scratch every launch and a player with sessions shorter than the interval
-                // never regenerates — the lockout the clamp exists to prevent.
-                if (anchorChanged) Save();
+                // The clamp (or the at-Max clear) rewrote the anchor without moving the count,
+                // and/or an expiry above changed the unlimited state. Any of that must still be
+                // persisted, in one write: otherwise a corrupt anchor is re-clamped from scratch
+                // every launch and a player with sessions shorter than the interval never
+                // regenerates — the lockout the clamp exists to prevent.
+                if (anchorChanged || unlimitedChanged) Save();
                 return;
             }
 

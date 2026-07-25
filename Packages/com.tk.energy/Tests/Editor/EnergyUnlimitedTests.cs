@@ -264,6 +264,39 @@ namespace TK.Energy.Tests
         }
 
         [Test]
+        public void Refill_WithAnEnormousAmount_ClampsInsteadOfOverflowing()
+        {
+            // count + amount in int arithmetic wraps negative for large amounts, and a negative
+            // count escapes every downstream guard and gets persisted — bricking the meter.
+            var service = NewService(startingAmount: 1);
+
+            service.Refill(int.MaxValue, "grant");
+
+            Assert.AreEqual(5, service.Current);
+            Assert.IsTrue(service.IsFull);
+        }
+
+        [Test]
+        public void ExpiryAndRegeneration_InOneRead_ReportBothInOrder()
+        {
+            // The only path that emits two Changed events and would perform two saves in one
+            // Advance() — the composition of the regen and unlimited mechanisms.
+            var service = NewService(startingAmount: 2);
+            service.GrantUnlimited(TimeSpan.FromMinutes(10));
+            _changes.Clear();
+
+            _now += TimeSpan.FromMinutes(40);   // window lapsed at +10m; one regen interval at +30m
+
+            Assert.AreEqual(3, service.Current);
+            Assert.AreEqual(2, _changes.Count);
+            Assert.AreEqual(EnergyChangeReason.UnlimitedExpired, _changes[0].Reason);
+            Assert.AreEqual(_changes[0].Previous, _changes[0].Current, "Expiry moves no units.");
+            Assert.AreEqual(EnergyChangeReason.Regenerated, _changes[1].Reason);
+            Assert.AreEqual(2, _changes[1].Previous);
+            Assert.AreEqual(3, _changes[1].Current);
+        }
+
+        [Test]
         public void UnlimitedEvents_ReportNoCountMovement()
         {
             var service = NewService(startingAmount: 3);
