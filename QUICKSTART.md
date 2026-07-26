@@ -2,8 +2,8 @@
 
 An **incremental-adoption** guide. You do **not** install everything at once: start with
 `com.tk.core` (save + UI + app flow), then add each other package the day you actually need it.
-None of the packages force the others — the only hard dependencies are `com.tk.iap → com.tk.core`
-and `com.tk.energy → com.tk.core`.
+None of the packages force the others — the only hard dependencies are `com.tk.iap → com.tk.core`,
+`com.tk.audio → com.tk.core` and `com.tk.energy → com.tk.core`.
 
 Companion docs: [README.md](README.md) is the install index (every git URL + tag); [ROADMAP.md](ROADMAP.md)
 is the planned per-package feature list.
@@ -12,8 +12,8 @@ is the planned per-package feature list.
 
 - **Install by git URL, pin to a tag.** `main` moves as packages evolve — always append
   `#com.tk.<pkg>/<version>` for anything past local experimentation.
-- **Add packages incrementally.** Each is standalone except `com.tk.iap` and `com.tk.energy`, which
-  need `com.tk.core`.
+- **Add packages incrementally.** Each is standalone except `com.tk.iap`, `com.tk.audio` and
+  `com.tk.energy`, which need `com.tk.core`.
 - **`AppContext` is the spine.** Construct each package's service **once** at your composition root,
   `Register` it, and resolve it by constructor-injecting downward — not as a service locator reached
   from deep gameplay code.
