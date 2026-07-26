@@ -358,7 +358,7 @@ elsewhere.
 **Install** (pinned):
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.audio#com.tk.audio/0.4.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.audio#com.tk.audio/0.4.1
 ```
 
 **Setup:** create a catalog — **Assets → Create → TK → Audio Catalog** — and add entries (key, channel,

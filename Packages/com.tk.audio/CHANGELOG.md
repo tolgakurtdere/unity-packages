@@ -5,6 +5,31 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-07-26
+
+Packaging correction — no runtime or API change. The `com.tk.core` prerequisite was documented in
+prose (package description, README, the 0.4.0 changelog entry) but never declared in `dependencies`,
+so Package Manager could not enforce it.
+
+### Fixed
+
+- **`package.json` now declares `"com.tk.core": "0.1.0"`.** `TK.Audio` references the
+  `TK.Core.Utilities` assembly (`ObjectPool`, `RefCountLock`), so com.tk.core was always a hard
+  compile-time requirement — the manifest just never said so. Installing com.tk.audio without
+  com.tk.core previously produced a wall of bare compiler errors that never named the missing
+  package (`CS0234` on the `TK.Core` namespace, then `CS0246` on `ObjectPool<>` / `RefCountLock`);
+  Package Manager now fails up front with `com.tk.core (dependency): Package [com.tk.core@0.1.0]
+  cannot be found`. The `0.1.0` floor matches com.tk.iap's:
+  both `ObjectPool(T prefab, Transform parent, int initialSize = 0)` and `RefCountLock` shipped in
+  com.tk.core 0.1.0 and are unchanged since, so no higher floor is warranted. Existing installs are
+  unaffected — anything that compiled already had com.tk.core present.
+
+### Changed
+
+- `TK.Audio.Tests` no longer references `TK.Core.Save`. The reference was left behind when 0.4.0
+  removed the `ISaveSystem` constructor parameter; no test used it. Makes the test assembly's stated
+  coupling to com.tk.core match reality (runtime still uses `TK.Core.Utilities`).
+
 ## [0.4.0] - 2026-07-08
 
 Settings are now **game-owned** (the whole suite's settings-screen toggles use one model — Sound/Music/Vibration/Notifications all owned by the game's settings service, single source of truth). Tag after game-shikaku re-verification.

@@ -126,7 +126,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.audio
 Pinned to a version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.audio#com.tk.audio/0.4.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.audio#com.tk.audio/0.4.1
 ```
 
 **com.tk.haptics** — standalone, no dependencies, no scoped registries.
@@ -166,7 +166,7 @@ Each package is versioned and tagged independently. Tags follow the format `<pac
 - `com.tk.analytics/0.1.0`
 - `com.tk.notification/0.2.0`
 - `com.tk.localization/0.1.0`
-- `com.tk.audio/0.4.0`
+- `com.tk.audio/0.4.1`
 - `com.tk.haptics/0.2.0`
 - `com.tk.toolbar/0.1.0`
 
