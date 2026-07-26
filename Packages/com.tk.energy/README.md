@@ -85,6 +85,24 @@ _energy.Changed += change =>
     Analytics.LogEvent("energy_changed", ("reason", change.Reason), ("source", change.Source));
 ```
 
+**Where you spend is a design decision, not a default.** The `OnGameEnded(Lose)` hookup above is the
+simplest one — a run ends in failure, a unit burns — and it is right for a game where a failed level
+is simply over. It is wrong as soon as the game has a paid continue or play-on: the player pays to
+keep going, the run has not ended, and charging again on the eventual loss burns two units for one
+attempt. That was the first consumer's finding (game-shikaku, 2026-07-27), and the fix is game-side:
+spend where *your* game decides an attempt is consumed — on level entry, on the first failure only,
+or after a continue is declined. The package deliberately subscribes to nothing, so this stays your
+call.
+
+Two other things the first integration hit, both worth designing for up front:
+
+- **A veto that shows a popup must leave a way out.** `OnBeforeLevelStartAsync` returning `false`
+  cancels the entry; if the popup can be dismissed without either a refill or a route back to the
+  menu, the player is stuck staring at a level they cannot enter. Wire dismiss → menu, and after a
+  refill re-enter through your normal play verb rather than resuming the vetoed call.
+- **A rewarded-ad refill and the gate are separate steps.** `Refill` grants the unit; it does not
+  retry the entry.
+
 ### Constructor
 
 | Parameter | Default | Precondition / behavior |
