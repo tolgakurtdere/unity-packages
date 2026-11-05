@@ -83,6 +83,11 @@ namespace TK.Core.UI
         // Addressable instance cache
         private readonly Dictionary<AssetReferenceGameObject, UIBase> _loadedInstances = new();
 
+        // One load per reference: a request while its load is in flight waits for that load
+        // instead of instantiating a second copy (B-28). Each waiter has its own completion
+        // source, since an Awaitable is single-consumer.
+        private readonly Dictionary<AssetReferenceGameObject, List<AwaitableCompletionSource<UIBase>>> _pendingLoads = new();
+
         private void Awake()
         {
             if (s_instance && s_instance != this)
@@ -271,7 +276,8 @@ namespace TK.Core.UI
         }
 
         /// <summary>
-        /// Returns a cached instance or loads it from Addressables.
+        /// Returns a cached instance or loads it from Addressables. A request while the
+        /// reference's load is in flight shares that load: its instance, or its exception.
         /// </summary>
         private async Awaitable<T> GetOrLoadAsync<T>(AssetReferenceGameObject reference, Transform parent)
             where T : UIBase
@@ -285,6 +291,35 @@ namespace TK.Core.UI
             if (_loadedInstances.TryGetValue(reference, out var cached) && cached)
                 return (T)cached;
 
+            if (_pendingLoads.TryGetValue(reference, out var waiters))
+            {
+                var waiter = new AwaitableCompletionSource<UIBase>();
+                waiters.Add(waiter);
+                return (T)await waiter.Awaitable;
+            }
+
+            waiters = new List<AwaitableCompletionSource<UIBase>>();
+            _pendingLoads[reference] = waiters;
+            T loaded;
+            try
+            {
+                loaded = await LoadInstanceAsync<T>(reference, parent);
+            }
+            catch (Exception exception)
+            {
+                _pendingLoads.Remove(reference);
+                foreach (var failed in waiters) failed.SetException(exception);
+                throw;
+            }
+
+            _pendingLoads.Remove(reference);
+            foreach (var waiting in waiters) waiting.SetResult(loaded);
+            return loaded;
+        }
+
+        private async Awaitable<T> LoadInstanceAsync<T>(AssetReferenceGameObject reference, Transform parent)
+            where T : UIBase
+        {
             var go = await InstantiateUIAsync(reference, parent);
             var instance = go.GetComponent<T>();
 

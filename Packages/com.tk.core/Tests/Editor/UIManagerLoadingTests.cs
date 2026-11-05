@@ -132,5 +132,72 @@ namespace TK.Core.Tests
             Assert.IsNull(await load);
             CollectionAssert.AreEqual(new[] { go }, _manager.Released, "The instance goes back through the release seam.");
         }
+
+        [Test]
+        public async Task RequestsWhileALoadIsInFlight_ShareIt()
+        {
+            // B-28: two back presses before the pause popup's first load made two instances, the first never released.
+            var first = _manager.ShowPopupAsync<TestPopup>(_reference, PopupShowMode.Immediate);
+            var second = _manager.ShowPopupAsync<TestPopup>(_reference, PopupShowMode.Immediate);
+
+            Assert.AreEqual(1, _manager.Loads.Count, "A request while the load is in flight waits for it.");
+
+            _manager.Loads[0].SetResult(CreatePopup("Pause", _manager.Parents[0]));
+            var shownFirst = await first;
+            var shownSecond = await second;
+
+            Assert.AreSame(shownFirst, shownSecond);
+            Assert.IsTrue(shownFirst.IsShown);
+            Assert.AreEqual(1, _popupContainer.childCount, "One instance.");
+            Assert.AreSame(shownFirst, _manager.GetLoadedInstance<TestPopup>(_reference));
+        }
+
+        [Test]
+        public async Task AFailedLoad_FailsEveryRequestWaitingForIt_AndIsTriedAgain()
+        {
+            var first = _manager.LoadPopupAsync<TestPopup>(_reference);
+            var second = _manager.LoadPopupAsync<TestPopup>(_reference);
+            Assert.AreEqual(1, _manager.Loads.Count, "A request while the load is in flight waits for it.");
+
+            var failure = new InvalidOperationException("The prefab failed to load.");
+            _manager.Loads[0].SetException(failure);
+
+            Assert.AreSame(failure, await CaughtAsync(first));
+            Assert.AreSame(failure, await CaughtAsync(second), "The waiting request gets the load's own exception.");
+
+            var third = _manager.LoadPopupAsync<TestPopup>(_reference);
+            Assert.AreEqual(2, _manager.Loads.Count, "A failed load does not stay pending.");
+            _manager.Loads[1].SetResult(CreatePopup("Pause", _manager.Parents[1]));
+            Assert.IsNotNull(await third);
+        }
+
+        [Test]
+        public async Task AFinishedLoad_LeavesNothingPending()
+        {
+            var first = _manager.LoadPopupAsync<TestPopup>(_reference);
+            _manager.Loads[0].SetResult(CreatePopup("Pause", _manager.Parents[0]));
+            var popup = await first;
+            _manager.ReleaseUI(_reference);
+
+            var second = _manager.LoadPopupAsync<TestPopup>(_reference);
+
+            Assert.AreEqual(2, _manager.Loads.Count, "A load that ended leaves nothing pending: a released UI loads again.");
+            _manager.Loads[1].SetResult(CreatePopup("Pause", _manager.Parents[1]));
+            Assert.AreNotSame(popup, await second);
+            CollectionAssert.AreEqual(new[] { popup.gameObject }, _manager.Released);
+        }
+
+        private static async Task<Exception> CaughtAsync<T>(Awaitable<T> awaitable)
+        {
+            try
+            {
+                await awaitable;
+                return null;
+            }
+            catch (Exception exception)
+            {
+                return exception;
+            }
+        }
     }
 }
