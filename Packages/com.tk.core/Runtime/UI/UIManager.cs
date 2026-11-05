@@ -158,7 +158,7 @@ namespace TK.Core.UI
                         // Only release if NOT in use elsewhere (Queue, Active, Stack)
                         // Because GetOrLoadAsync returns cached instances, we might be holding a shared instance that is already queued.
                         var isUsed = _activeQueuePopup == popup || _popupQueue.Contains(popup) || _navigationStack.Contains(popup);
-                        if (!isUsed) Addressables.ReleaseInstance(popup.gameObject);
+                        if (!isUsed) ReleaseUIInstance(popup.gameObject);
 
                         return;
                     }
@@ -230,6 +230,17 @@ namespace TK.Core.UI
         }
 
         /// <summary>
+        /// Loads a layout via Addressables (cached) without showing it — the layout twin of
+        /// <c>LoadPopupAsync</c>. Load, initialize, then show with <see cref="ShowLayout"/>, so a
+        /// screen is never set up during its own show animation.
+        /// </summary>
+        public async Awaitable<T> LoadLayoutAsync<T>(AssetReferenceGameObject reference)
+            where T : LayoutBase
+        {
+            return await GetOrLoadAsync<T>(reference, layoutContainer);
+        }
+
+        /// <summary>
         /// Resolves a layout by catalog key, then loads and shows it.
         /// </summary>
         public async Awaitable<T> ShowLayoutAsync<T>(string key, bool recordHistory = true) where T : LayoutBase
@@ -246,6 +257,12 @@ namespace TK.Core.UI
         /// </summary>
         public async Awaitable<T> LoadPopupAsync<T>(string key) where T : PopupBase
             => catalog && catalog.TryGet(key, out var reference) ? await LoadPopupAsync<T>(reference) : LogMissing<T>(key);
+
+        /// <summary>
+        /// Resolves a layout by catalog key and loads it without showing it.
+        /// </summary>
+        public async Awaitable<T> LoadLayoutAsync<T>(string key) where T : LayoutBase
+            => catalog && catalog.TryGet(key, out var reference) ? await LoadLayoutAsync<T>(reference) : LogMissing<T>(key);
 
         private T LogMissing<T>(string key) where T : UIBase
         {
@@ -268,13 +285,13 @@ namespace TK.Core.UI
             if (_loadedInstances.TryGetValue(reference, out var cached) && cached)
                 return (T)cached;
 
-            var go = await Addressables.InstantiateAsync(reference, parent).Task;
+            var go = await InstantiateUIAsync(reference, parent);
             var instance = go.GetComponent<T>();
 
             if (!instance)
             {
                 Debug.LogError($"[UIManager] Prefab '{go.name}' does not have component {typeof(T).Name}! Releasing instance.");
-                Addressables.ReleaseInstance(go);
+                ReleaseUIInstance(go);
                 return null;
             }
 
@@ -286,12 +303,23 @@ namespace TK.Core.UI
         }
 
         /// <summary>
+        /// Instantiates a UI prefab under its container — Addressables by default. Every layout
+        /// and popup load goes through it (the transition curtain keeps its own path): a seam for
+        /// EditMode tests, and for a game with another asset pipeline.
+        /// </summary>
+        protected virtual async Awaitable<GameObject> InstantiateUIAsync(AssetReferenceGameObject reference, Transform parent)
+            => await Addressables.InstantiateAsync(reference, parent).Task;
+
+        /// <summary>Releases a UI instance <see cref="InstantiateUIAsync"/> made — Addressables by default.</summary>
+        protected virtual void ReleaseUIInstance(GameObject instance) => Addressables.ReleaseInstance(instance);
+
+        /// <summary>
         /// Releases an Addressable UI instance and removes it from cache.
         /// </summary>
         public void ReleaseUI(AssetReferenceGameObject reference)
         {
             if (!_loadedInstances.TryGetValue(reference, out var instance)) return;
-            if (instance) Addressables.ReleaseInstance(instance.gameObject);
+            if (instance) ReleaseUIInstance(instance.gameObject);
             _loadedInstances.Remove(reference);
         }
 
