@@ -66,6 +66,33 @@ namespace TK.Core.Tests
         }
 
         [Test]
+        public void ACorruptCopy_SurvivesTheNextSaveAndADelete()
+        {
+            LoadUnreadable("{not valid json");
+
+            _save.Save(KeyPrefix + "corrupt", new Payload { Number = 1 });
+            _save.Delete(KeyPrefix + "corrupt");
+
+            Assert.AreEqual("{not valid json", PlayerPrefs.GetString(KeyPrefix + "corrupt" + PlayerPrefsJsonSaveSystem.CorruptSuffix));
+        }
+
+        [Test]
+        public void ALaterUnreadableText_ReplacesTheCopy()
+        {
+            LoadUnreadable("{first");
+            LoadUnreadable("{second");
+
+            Assert.AreEqual("{second", PlayerPrefs.GetString(KeyPrefix + "corrupt" + PlayerPrefsJsonSaveSystem.CorruptSuffix));
+        }
+
+        private void LoadUnreadable(string text)
+        {
+            PlayerPrefs.SetString(KeyPrefix + "corrupt", text);
+            LogAssert.Expect(LogType.Error, new Regex(@"^\[SaveSystem\] Failed to deserialize key 'tk_core_tests_corrupt'"));
+            _save.Load<Payload>(KeyPrefix + "corrupt");
+        }
+
+        [Test]
         public void Load_ReadableJson_KeepsNoCopy()
         {
             _save.Save(KeyPrefix + "obj", new Payload { Number = 1 });

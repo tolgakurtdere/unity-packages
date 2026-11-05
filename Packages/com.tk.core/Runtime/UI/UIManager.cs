@@ -321,6 +321,13 @@ namespace TK.Core.UI
             where T : UIBase
         {
             var go = await InstantiateUIAsync(reference, parent);
+            if (!go)
+            {
+                // Addressables reports a failed instantiation as a null result, not as an exception.
+                Debug.LogError($"[UIManager] Failed to load {typeof(T).Name}: the instantiation returned nothing.");
+                return null;
+            }
+
             var instance = go.GetComponent<T>();
 
             if (!instance)

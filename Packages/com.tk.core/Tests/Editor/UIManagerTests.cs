@@ -7,6 +7,7 @@ using Object = UnityEngine.Object;
 using TestLayout = TK.Core.Tests.TestUi.TestLayout;
 using TestOverlay = TK.Core.Tests.TestUi.TestOverlay;
 using TestPopup = TK.Core.Tests.TestUi.TestPopup;
+using TestUIManager = TK.Core.Tests.TestUi.TestUIManager;
 
 namespace TK.Core.Tests
 {
@@ -14,13 +15,13 @@ namespace TK.Core.Tests
     public class UIManagerTests
     {
         private GameObject _go;
-        private UIManager _manager;
+        private TestUIManager _manager;
 
         [SetUp]
         public void SetUp()
         {
-            _go = new GameObject("UIManager", typeof(UIManager));
-            _manager = _go.GetComponent<UIManager>();
+            _go = new GameObject("UIManager", typeof(TestUIManager));
+            _manager = _go.GetComponent<TestUIManager>();
         }
 
         [TearDown]
@@ -190,6 +191,27 @@ namespace TK.Core.Tests
             await _manager.ShowLayout(layout);
 
             Assert.IsTrue(_manager.IsFocused(layout));
+
+            var popup = CreatePopup("Offer");
+            await _manager.ShowPopup(popup, PopupShowMode.Optional);
+
+            Assert.IsTrue(popup.IsShown, "The destroyed overlay left the stack, so it no longer counts as an open popup.");
+        }
+
+        [Test]
+        public async Task AnOptionalPopup_IsDiscardedWhileTheTaskOverlayIsUp_ALayoutChangeInBetween()
+        {
+            var overlay = CreateOverlay();
+            overlay.Show(out var holder);
+            await _manager.ShowLayout(CreateLayout("Gameplay"));
+            var popup = CreatePopup("Offer");
+
+            await _manager.ShowPopup(popup, PopupShowMode.Optional);
+
+            Assert.IsFalse(popup.IsShown, "Busy is busy.");
+            CollectionAssert.AreEqual(new[] { popup.gameObject }, _manager.Released, "A discarded popup goes back through the release seam.");
+
+            overlay.Hide(holder);
         }
     }
 }

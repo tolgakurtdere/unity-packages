@@ -83,7 +83,9 @@ namespace TK.Core.Tests
             Assert.AreEqual(1, _manager.Loads.Count);
             Assert.AreSame(_layoutContainer, _manager.Parents[0], "A layout loads under the layout container.");
 
-            _manager.Loads[0].SetResult(CreateLayout("Results", _manager.Parents[0]));
+            var go = CreateLayout("Results", _manager.Parents[0]);
+            go.SetActive(true); // Whatever the prefab's own Awake did, the manager is the one that starts it hidden.
+            _manager.Loads[0].SetResult(go);
             var layout = await load;
 
             Assert.IsNotNull(layout);
@@ -167,6 +169,25 @@ namespace TK.Core.Tests
 
             var third = _manager.LoadPopupAsync<TestPopup>(_reference);
             Assert.AreEqual(2, _manager.Loads.Count, "A failed load does not stay pending.");
+            _manager.Loads[1].SetResult(CreatePopup("Pause", _manager.Parents[1]));
+            Assert.IsNotNull(await third);
+        }
+
+        [Test]
+        public async Task ALoadThatReturnsNothing_LogsAnError_AndEveryRequestGetsNull()
+        {
+            // Addressables reports a failed instantiation as a null result, not as an exception.
+            var first = _manager.LoadPopupAsync<TestPopup>(_reference);
+            var second = _manager.LoadPopupAsync<TestPopup>(_reference);
+            LogAssert.Expect(LogType.Error, "[UIManager] Failed to load TestPopup: the instantiation returned nothing.");
+
+            _manager.Loads[0].SetResult(null);
+
+            Assert.IsNull(await first);
+            Assert.IsNull(await second, "A waiting request gets what the load got.");
+
+            var third = _manager.LoadPopupAsync<TestPopup>(_reference);
+            Assert.AreEqual(2, _manager.Loads.Count, "A load that returned nothing is tried again.");
             _manager.Loads[1].SetResult(CreatePopup("Pause", _manager.Parents[1]));
             Assert.IsNotNull(await third);
         }
