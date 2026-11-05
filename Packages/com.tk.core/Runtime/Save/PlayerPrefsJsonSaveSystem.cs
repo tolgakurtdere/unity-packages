@@ -1,3 +1,4 @@
+using System;
 using Newtonsoft.Json;
 using UnityEngine;
 
@@ -6,9 +7,18 @@ namespace TK.Core.Save
     /// <summary>
     /// ISaveSystem implementation using PlayerPrefs with JSON serialization.
     /// Suitable for local development; can be swapped for cloud storage later.
+    /// A save that fails to parse is copied to <c>key + CorruptSuffix</c> and logged as an error
+    /// before <see cref="Load{T}"/> returns the default, so the caller's next save cannot erase it
+    /// unnoticed.
     /// </summary>
     public class PlayerPrefsJsonSaveSystem : ISaveSystem
     {
+        /// <summary>
+        /// Suffix of the key an unreadable save's text is kept under (the latest unreadable text;
+        /// <see cref="Delete"/> leaves it, <see cref="DeleteAll"/> clears it).
+        /// </summary>
+        public const string CorruptSuffix = ".corrupt";
+
         public void Save<T>(string key, T data)
         {
             var json = JsonConvert.SerializeObject(data);
@@ -27,9 +37,24 @@ namespace TK.Core.Save
                 var result = JsonConvert.DeserializeObject<T>(json);
                 return result ?? defaultValue;
             }
-            catch
+            catch (Exception exception)
             {
-                Debug.LogWarning($"[SaveSystem] Failed to deserialize key '{key}'. Returning default.");
+                // The caller usually saves its default over this key next; keep the text first (B-29).
+                string copy;
+                try
+                {
+                    PlayerPrefs.SetString(key + CorruptSuffix, json);
+                    PlayerPrefs.Save();
+                    copy = $"Kept its text under '{key}{CorruptSuffix}'";
+                }
+                catch (Exception copyFailure)
+                {
+                    // PlayerPrefs is capped on some platforms (WebGL: 1 MB); Load must still return the default.
+                    copy = $"Could not keep its text ({copyFailure.GetType().Name}: {copyFailure.Message})";
+                }
+
+                Debug.LogError($"[SaveSystem] Failed to deserialize key '{key}' ({exception.GetType().Name}: {exception.Message}). " +
+                               $"{copy}; returning default.");
                 return defaultValue;
             }
         }

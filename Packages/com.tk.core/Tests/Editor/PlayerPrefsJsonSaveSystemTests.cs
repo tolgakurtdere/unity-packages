@@ -1,6 +1,8 @@
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using TK.Core.Save;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace TK.Core.Tests
 {
@@ -19,6 +21,8 @@ namespace TK.Core.Tests
             _save.Delete(KeyPrefix + "obj");
             _save.Delete(KeyPrefix + "int");
             _save.Delete(KeyPrefix + "corrupt");
+            _save.Delete(KeyPrefix + "corrupt" + PlayerPrefsJsonSaveSystem.CorruptSuffix);
+            _save.Delete(KeyPrefix + "obj" + PlayerPrefsJsonSaveSystem.CorruptSuffix);
         }
 
         private class Payload
@@ -46,11 +50,29 @@ namespace TK.Core.Tests
         }
 
         [Test]
-        public void Load_CorruptJson_ReturnsDefaultAndWarns()
+        public void Load_CorruptJson_ReturnsDefault_KeepsItsTextAndLogsAnError()
         {
+            // B-29: the caller saves its default over an unreadable save at once; its text must survive that.
             PlayerPrefs.SetString(KeyPrefix + "corrupt", "{not valid json");
+            LogAssert.Expect(LogType.Error, new Regex(
+                @"^\[SaveSystem\] Failed to deserialize key 'tk_core_tests_corrupt' .*Kept its text under 'tk_core_tests_corrupt\.corrupt'",
+                RegexOptions.Singleline));
+
             var loaded = _save.Load<Payload>(KeyPrefix + "corrupt");
+
             Assert.IsNull(loaded);
+            Assert.AreEqual("{not valid json", PlayerPrefs.GetString(KeyPrefix + "corrupt" + PlayerPrefsJsonSaveSystem.CorruptSuffix));
+            Assert.AreEqual("{not valid json", PlayerPrefs.GetString(KeyPrefix + "corrupt"), "Load itself overwrites nothing.");
+        }
+
+        [Test]
+        public void Load_ReadableJson_KeepsNoCopy()
+        {
+            _save.Save(KeyPrefix + "obj", new Payload { Number = 1 });
+
+            _save.Load<Payload>(KeyPrefix + "obj");
+
+            Assert.IsFalse(PlayerPrefs.HasKey(KeyPrefix + "obj" + PlayerPrefsJsonSaveSystem.CorruptSuffix));
         }
 
         [Test]
