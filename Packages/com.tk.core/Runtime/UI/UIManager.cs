@@ -119,7 +119,7 @@ namespace TK.Core.UI
         {
             if (ActiveLayout == layout) return;
 
-            // Close all popups first
+            // Close all popups first (the busy overlay stays: it is its ShowTask holders' to hide)
             await CloseAllPopups();
 
             // Record history for Back button navigation
@@ -375,7 +375,8 @@ namespace TK.Core.UI
         }
 
         /// <summary>
-        /// Closes all currently open popups (navigation stack + queue).
+        /// Closes all currently open popups (navigation stack + queue) but the busy overlay, which
+        /// only <see cref="HideTask"/> takes down.
         /// Use before showing a result screen to prevent visual conflicts.
         /// </summary>
         public async Awaitable CloseActivePopupsAsync()
@@ -535,13 +536,22 @@ namespace TK.Core.UI
 
         /// <summary>
         /// Registers an opened UI on the back-button stack: moves it to the top, syncs sibling
-        /// render order, and makes it <see cref="ActiveLayout"/> when it's a layout. Called by
+        /// render order, and makes it <see cref="ActiveLayout"/> when it's a layout. A shown busy
+        /// overlay (<see cref="TaskOverlayPopup"/>) stays on top: other UI goes just below it, so
+        /// a back press stays swallowed until its last holder releases it. Called by
         /// <c>UIBase.OnUIEnter</c> — game code rarely needs this directly.
         /// </summary>
         public void AddToStack(IBackButtonSignalReceiver item)
         {
             _navigationStack.Remove(item);
-            _navigationStack.Add(item);
+
+            var index = _navigationStack.Count;
+            if (!IsTaskOverlay(item))
+            {
+                while (index > 0 && IsTaskOverlay(_navigationStack[index - 1])) index--;
+            }
+
+            _navigationStack.Insert(index, item);
 
             // Keep render order in sync with stack order.
             if (item is UIBase ui && ui) ui.transform.SetAsLastSibling();
@@ -633,15 +643,21 @@ namespace TK.Core.UI
 
             foreach (var receiver in stackCopy)
             {
-                if (receiver is PopupBase popup)
+                // The busy overlay is its ShowTask holders' to hide (B-21): closing it here dropped the
+                // input block while they still thought it was up.
+                if (receiver is PopupBase popup && !IsTaskOverlay(popup))
                 {
                     // Use ClosePopup to ensure queue logic is respected if mixed (unlikely but safe)
                     await ClosePopup(popup);
                 }
             }
 
-            _navigationStack.RemoveAll(item => item is PopupBase);
+            _navigationStack.RemoveAll(item => item is PopupBase && !IsTaskOverlay(item));
             _activeQueuePopup = null;
         }
+
+        // By type, so a game's subclass of the overlay (kept for its prefab's script GUID) is one too;
+        // and only while alive, so one destroyed while shown is cleared like any popup.
+        private static bool IsTaskOverlay(IBackButtonSignalReceiver item) => item is TaskOverlayPopup overlay && overlay;
     }
 }
