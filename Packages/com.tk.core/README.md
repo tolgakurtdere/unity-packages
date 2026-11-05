@@ -7,7 +7,7 @@ Reusable core systems for Unity games: a save system, a UI framework (layouts, p
 | Module | Asmdef | What it gives you |
 | --- | --- | --- |
 | Utilities | `TK.Core.Utilities` | Small dependency-free helpers: object pooling, ref-counted locks, a shared bool, renderer color utilities. |
-| Save | `TK.Core.Save` | `ISaveSystem` abstraction + a `PlayerPrefsJsonSaveSystem` implementation, so save/load can be swapped (PlayerPrefs, file, cloud) without touching game code. |
+| Save | `TK.Core.Save` | `ISaveSystem` abstraction + a `PlayerPrefsJsonSaveSystem` implementation, so save/load can be swapped (PlayerPrefs, file, cloud) without touching game code. A save that fails to parse is copied to `<key>.corrupt` (when PlayerPrefs has room for it) and logged as an error before `Load` returns the default. |
 | UI | `TK.Core.UI` | `UIManager`, `LayoutBase`/`PopupBase`, a navigation/back-button stack, an Addressables-backed `UICatalog`, a busy/task overlay, a pluggable `IUITransition` (dependency-free default, PrimeTween/DOTween adapters available as samples), and a config-driven sliding tab bar (`TabBarView` + `LayoutSlideNavigator`, see below). |
 | App | `TK.Core.App` | `AppRootBase`/`AppFlowBase` composition roots (level-free / level-based), `AppContext` service registry, `NavigationGate` transition lock, `LevelProgressService` (index-based level progression), `SceneLoader`, `AppBootstrapper`, and an `AppLifecycleRelay` for pause/focus/quit events. |
 
@@ -22,7 +22,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.core
 To pin a specific released version, add the version tag:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.core#com.tk.core/0.7.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.core#com.tk.core/0.8.0
 ```
 
 To see this package's EditMode tests in your own project's Test Runner, add `"testables": ["com.tk.core"]` to your project's `Packages/manifest.json`.
@@ -117,6 +117,29 @@ standalone class: construct one directly in composition-first setups that skip t
 **UIManager scene setup:** add a `UIManager` component to a persistent scene object, assign its layout/popup/task-overlay `RectTransform` containers, and create a `UICatalog` asset (`Create → TK → UI Catalog`) with your layout/popup Addressable references, then assign it to `UIManager.Catalog`. String-keyed APIs (`ShowLayoutAsync<T>(string key)`, `ShowPopupAsync<T>(string key)`) resolve against that catalog.
 
 **Back input:** Escape / gamepad East / the Android back button pop the top of the navigation stack. `UIManager.BackInputEnabled` is the game's durable master switch (the package never writes it — turn it off and it stays off); flows that must not be interrupted suspend back input temporarily via the ref-counted `PushBackInputSuppression()`/`PopBackInputSuppression()` pair instead. The tab bar does this automatically around slides.
+
+## Loading layouts and popups
+
+`ShowLayoutAsync` and `ShowPopupAsync` load (cached; by catalog key or `AssetReferenceGameObject`)
+and show in one call. A screen that needs data is loaded, initialized, then shown — never set up
+after it is shown, which changes its content during its show animation:
+
+```csharp
+var results = await UIManager.Instance.LoadLayoutAsync<ResultsLayout>("Results");
+results.Bind(score);                         // set up before it shows
+await UIManager.Instance.ShowLayout(results);
+```
+
+`LoadPopupAsync` with `ShowPopup` does the same for popups. A first load returns the UI hidden; a
+UI loaded before comes back from the cache as it is. A request for a UI whose load is still in
+flight waits for that load instead of instantiating a second copy, so two quick back presses no
+longer make two instances (in Queue mode the one instance is still queued twice, as a cached one
+always was).
+
+The busy overlay (`ShowTask` / `HideTask`) is not a screen: layout changes and
+`CloseActivePopupsAsync` leave it up, and while it is up it stays on top of the back stack, so a
+back press is swallowed until its last holder releases it. A hold that is never released blocks
+input for good, so release it in a `finally`.
 
 ## Tab bar
 

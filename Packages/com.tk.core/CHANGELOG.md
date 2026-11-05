@@ -5,6 +5,61 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-11-05
+
+What PuzzleHub (game-puzzles), a level-based consumer of the package, needs before it adopts
+it: the layout twin of `LoadPopupAsync`, and three defects its audit found in the UI and save
+code it shares with this package. Approved design: `docs/specs/2026-11-03-tk-core-v0.8-design.md`.
+
+### Added
+
+- **`UIManager.LoadLayoutAsync<T>(reference)` and `LoadLayoutAsync<T>(key)`** — load a layout
+  (cached) without showing it, so a screen is loaded, initialized, then shown with `ShowLayout`,
+  never set up during its own show animation. The layout twin of `LoadPopupAsync`.
+- **`UIManager.InstantiateUIAsync` / `ReleaseUIInstance`** (protected virtual) — the layout and
+  popup loads' Addressables calls as a seam: EditMode tests complete loads by hand, and a game
+  with another asset pipeline can override them. The transition curtain keeps its own path.
+
+### Fixed
+
+- **The busy overlay survives layout changes.** `ShowLayout` and `CloseActivePopupsAsync` closed
+  every popup on the back stack, `TaskOverlayPopup` included, while its `ShowTask` holders still
+  thought it was up, so a scene load behind a layout change ran unguarded. The overlay is now its
+  holders' alone to hide, and while it is up it stays on top of the back stack: a layout or popup
+  shown meanwhile goes just below it, so a back press stays swallowed until the work ends.
+- **One load per reference.** A request for a UI whose load was still in flight instantiated a
+  second copy, the first never released (two quick back presses, two pause popups). It now waits
+  for that load and gets its instance, or its exception; a load that ends, either way, leaves
+  nothing pending. In Queue mode the one instance is still queued twice, as a cached one always
+  was, so it shows again after its first close: a back path wants `Immediate`.
+- **A failed UI load ends in an error and null, not a `NullReferenceException`.** Addressables
+  reports a failed instantiation as a null result, not as an exception. The manager now logs an
+  error, the request and every request waiting for it get null (`ShowTask` returns `Guid.Empty`,
+  as documented), and the next request tries again.
+- **An unreadable save is kept and reported.** `PlayerPrefsJsonSaveSystem.Load` returned the
+  default with a warning when a save failed to parse, and the caller's next save erased the text
+  for good. It now copies the text to `<key>.corrupt` (`PlayerPrefsJsonSaveSystem.CorruptSuffix`;
+  the latest unreadable text) and logs an error, then returns the default. If the copy fails
+  (PlayerPrefs is capped on some platforms, 1 MB on WebGL), the error says so.
+
+### Behaviour changes
+
+- `IsFocused` is false for every UI below a shown busy overlay.
+- An Optional popup is discarded while the busy overlay is up, a layout change in between or not
+  (before, a layout change knocked the overlay off the stack, so an Optional popup shown after it
+  appeared).
+- A request for another component type than the one an in-flight load of the same reference is
+  for gets `InvalidCastException`, as a request against the cached instance always did. If the
+  first request's type is the one the prefab lacks, that request releases the instance and the
+  waiting one gets null.
+- A failed parse logs an error, not a warning: a Unity test that loads a corrupt save on purpose
+  needs `LogAssert.Expect(LogType.Error, …)`.
+- A `ShowTask` hold that is never released now blocks input for good: a layout change used to
+  close the overlay, which hid such a leak. Release every hold in a `finally`.
+- An Optional popup discarded while another request shares its in-flight load releases the
+  instance that request is about to use, as it always did for a cached instance: do not mix
+  Optional with other modes on one reference.
+
 ## [0.7.0] - 2026-07-24
 
 Pre-covered boot: the game-shikaku 0.6.0 acceptance observed the "boot breath" — with the boot
