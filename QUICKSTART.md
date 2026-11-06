@@ -27,7 +27,7 @@ is the planned per-package feature list.
 
 - **Unity 6000.0+** (only `com.tk.toolbar` needs 6000.3+).
 - Install through **Package Manager → Add package from git URL**.
-- **Pinning:** append `#com.tk.<pkg>/<version>` to the git URL (e.g. `…?path=Packages/com.tk.core#com.tk.core/0.8.0`).
+- **Pinning:** append `#com.tk.<pkg>/<version>` to the git URL (e.g. `…?path=Packages/com.tk.core#com.tk.core/0.9.0`).
 - **Running a package's tests in your project:** add its name to `"testables"` in
   `Packages/manifest.json`, e.g. `"testables": ["com.tk.core", "com.tk.iap"]`, then open
   `Window → General → Test Runner` (EditMode).
@@ -43,7 +43,7 @@ curtain), an app-flow layer, and utilities. Four independent asmdefs — referen
 **Install** (pinned):
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.core#com.tk.core/0.8.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.core#com.tk.core/0.9.0
 ```
 
 ### 1a. The composition root (your integration hub)
@@ -477,13 +477,15 @@ the one you need) — there's no cross-package hard dependency.
 
 Be clear-eyed about what has and hasn't run:
 
-- **Unit-tested pure logic:** 565 EditMode tests across the packages (policy, state machines, catalogs,
+- **Unit-tested pure logic:** 610 EditMode tests across the packages (policy, state machines, catalogs,
   parsing, RTL, selection, wall-clock regeneration) run green in the dev harness.
 - **Never run on a device / store / configured project:** the IAP store flow, real MAX ad delivery,
   device notifications, device haptic feedback, all `Samples~`, and Unity Localization's runtime events are **review-verified
   only** — never compiled/exercised in the harness. Your **first integration is their first real run**;
   budget time to validate each on-device (store sandbox, MAX Mediation Debugger, a real notification
   fire, a real haptic buzz, an actual locale switch).
+- **`SafeAreaFitter`** is tested with fake reads in the harness, whose screen has no notch: a real notch
+  and a real rotation have not reached it.
 - **No `LICENSE` file yet.** The repo is public, but with no license it defaults to *all rights
   reserved* — fine for your own projects; add a license before inviting outside reuse.
 

@@ -25,7 +25,7 @@ Rule of thumb: **if it belongs on the Settings screen as a free on/off/volume th
 
 | Package | Version | Notes |
 | --- | --- | --- |
-| `com.tk.core` | 0.8.0 | Utilities / Save / UI / App modules (à la carte asmdefs); sliding tab bar + animated presenter; startup settings (frame rate / sleep timeout / log policy) applied before the splash screen; transition curtain (`RunUnderCurtainAsync`) masking scene/state swaps, with a pre-covered boot door (`CoverCurtainInstantlyAsync`) for a single animated reveal at app start; `LoadLayoutAsync` (load, initialize, then show), one UI load per reference, a busy overlay that survives layout changes, and unreadable saves kept under `<key>.corrupt` |
+| `com.tk.core` | 0.9.0 | Utilities / Save / UI / App modules (à la carte asmdefs); sliding tab bar + animated presenter; startup settings (frame rate / sleep timeout / log policy) applied before the splash screen; transition curtain (`RunUnderCurtainAsync`) masking scene/state swaps, with a pre-covered boot door (`CoverCurtainInstantlyAsync`) for a single animated reveal at app start; `LoadLayoutAsync` (load, initialize, then show), one UI load per reference, a busy overlay that survives layout changes, unreadable saves kept under `<key>.corrupt`, and `SafeAreaFitter` (a rect kept on the screen's safe area, edge by edge, with padding) |
 | `com.tk.toolbar` | 0.1.0 | Editor time-scale + configurable scene buttons |
 | `com.tk.iap` | 0.1.2 | AppLovin-independent; Unity IAP v5 wrapper (Unity IAP 5.4.0); deferred purchases (Ask to Buy) logged instead of warning |
 | `com.tk.ads` | 0.2.0 | AppLovin MAX mediation (banner/interstitial/rewarded) (AppLovin MAX 8.6.4); official no-network FakeAdsGateway for editor/test builds |

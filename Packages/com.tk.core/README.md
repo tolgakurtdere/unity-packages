@@ -8,7 +8,7 @@ Reusable core systems for Unity games: a save system, a UI framework (layouts, p
 | --- | --- | --- |
 | Utilities | `TK.Core.Utilities` | Small dependency-free helpers: object pooling, ref-counted locks, a shared bool, renderer color utilities. |
 | Save | `TK.Core.Save` | `ISaveSystem` abstraction + a `PlayerPrefsJsonSaveSystem` implementation, so save/load can be swapped (PlayerPrefs, file, cloud) without touching game code. A save that fails to parse is copied to `<key>.corrupt` (when PlayerPrefs has room for it) and logged as an error before `Load` returns the default. |
-| UI | `TK.Core.UI` | `UIManager`, `LayoutBase`/`PopupBase`, a navigation/back-button stack, an Addressables-backed `UICatalog`, a busy/task overlay, a pluggable `IUITransition` (dependency-free default, PrimeTween/DOTween adapters available as samples), and a config-driven sliding tab bar (`TabBarView` + `LayoutSlideNavigator`, see below). |
+| UI | `TK.Core.UI` | `UIManager`, `LayoutBase`/`PopupBase`, a navigation/back-button stack, an Addressables-backed `UICatalog`, a busy/task overlay, a pluggable `IUITransition` (dependency-free default, PrimeTween/DOTween adapters available as samples), a config-driven sliding tab bar (`TabBarView` + `LayoutSlideNavigator`, see below), and a `SafeAreaFitter` for notched screens. |
 | App | `TK.Core.App` | `AppRootBase`/`AppFlowBase` composition roots (level-free / level-based), `AppContext` service registry, `NavigationGate` transition lock, `LevelProgressService` (index-based level progression), `SceneLoader`, `AppBootstrapper`, and an `AppLifecycleRelay` for pause/focus/quit events. |
 
 ## Install
@@ -261,6 +261,38 @@ the splash window in practice, but a documented residual rather than an engineer
 There is deliberately no instant-*open* door: a public "open with a hard cut" button would invite
 exactly the cut the curtain exists to eliminate. A game that wants every open instant sets
 `HideDuration = 0` on its curtain prefab instead.
+
+## Safe area
+
+`SafeAreaFitter` keeps a rect on the screen's safe area, clear of a notch and a home bar. Put it on
+the stretched rect that holds a layout's content, and leave the background outside that rect so it
+still reaches the edges of the screen:
+
+```
+Layout
+├── Background
+└── SafeArea       stretched, with SafeAreaFitter
+    └── (content)
+```
+
+The rect's parent has to fill the screen: the fitter writes anchors, and anchors are the parent's.
+
+- **`top`, `bottom`, `left`, `right`** (on by default) choose the edges that follow the safe area.
+  A closed edge stays at the edge of the screen: a bottom bar that runs under the home indicator,
+  say.
+- **`padding`** (0 by default) adds space on the open edges, in canvas units. It goes in the
+  offsets, not the anchors, and a closed edge does not get it.
+
+It checks the area every frame and writes only when the area or a setting changes, so a rotation
+applies on its own and an anchor moved by hand stays put.
+
+To try a notch without a device, give it a read of your own, normalized from the left and the
+bottom. It takes effect on the next frame:
+
+```csharp
+fitter.ReadFrom(() => new Rect(0f, 0.05f, 1f, 0.9f));
+fitter.ReadFrom(null); // back to the screen
+```
 
 ## À la carte
 

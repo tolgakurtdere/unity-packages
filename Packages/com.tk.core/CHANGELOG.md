@@ -5,6 +5,22 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-11-06
+
+A component that any game on a notched screen needs and the package did not have. PuzzleHub
+(game-puzzles) wrote its own, with nothing in it that belongs to the game, so it moves here.
+Design: `docs/specs/2026-11-06-tk-core-v0.9-design.md`.
+
+### Added
+
+- **`SafeAreaFitter`** (`TK.Core.UI`) — keeps a stretched rect on the screen's safe area, clear of
+  a notch and a home bar, with the background left outside it. `top`, `bottom`, `left` and `right`
+  choose the edges that follow the area (a closed edge stays at the edge of the screen), and
+  `padding` adds space on those edges, as offsets rather than in the anchors. It writes only when
+  the area (compared at a tolerance of 0.0005) or a setting changes, so an anchor moved by hand
+  stays put. A read of no size, NaN or infinity counts as the full screen, so no anchor is ever
+  NaN. `ReadFrom` swaps the read for a test or a fake notch; null gives the screen's back.
+
 ## [0.8.0] - 2026-11-05
 
 What PuzzleHub (game-puzzles), a level-based consumer of the package, needs before it adopts
