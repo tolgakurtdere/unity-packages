@@ -6,7 +6,7 @@ Reusable core systems for Unity games: a save system, a UI framework (layouts, p
 
 | Module | Asmdef | What it gives you |
 | --- | --- | --- |
-| Utilities | `TK.Core.Utilities` | Small dependency-free helpers: object pooling, ref-counted locks, a shared bool, renderer color utilities. |
+| Utilities | `TK.Core.Utilities` | Small dependency-free helpers: object and view pools, ref-counted locks, a shared bool, renderer color utilities. |
 | Save | `TK.Core.Save` | `ISaveSystem` abstraction + a `PlayerPrefsJsonSaveSystem` implementation, so save/load can be swapped (PlayerPrefs, file, cloud) without touching game code. A save that fails to parse is copied to `<key>.corrupt` (when PlayerPrefs has room for it) and logged as an error before `Load` returns the default. |
 | UI | `TK.Core.UI` | `UIManager`, `LayoutBase`/`PopupBase`, a navigation/back-button stack, an Addressables-backed `UICatalog`, a busy/task overlay, a pluggable `IUITransition` (dependency-free default, PrimeTween/DOTween adapters available as samples), a config-driven sliding tab bar (`TabBarView` + `LayoutSlideNavigator`, see below), and a `SafeAreaFitter` for notched screens. |
 | App | `TK.Core.App` | `AppRootBase`/`AppFlowBase` composition roots (level-free / level-based), `AppContext` service registry, `NavigationGate` transition lock, `LevelProgressService` (index-based level progression), `SceneLoader`, `AppBootstrapper`, and an `AppLifecycleRelay` for pause/focus/quit events. |
@@ -293,6 +293,26 @@ bottom. It takes effect on the next frame:
 fitter.ReadFrom(() => new Rect(0f, 0.05f, 1f, 0.9f));
 fitter.ReadFrom(null); // back to the screen
 ```
+
+## View pool
+
+`ViewPool<T>` keeps the views a screen rebuilds as a set, such as a board's cells or a list's rows,
+so a rebuild reuses them instead of instantiating again:
+
+```csharp
+var cells = new ViewPool<CellView>(cellPrefab, container, cell => cell.Clicked += OnCellClicked);
+
+cells.ReturnAll();             // hide them all at the start of a rebuild
+foreach (var data in rows)
+    cells.Take().Bind(data);   // the same views in the same order; new ones only when they run out
+```
+
+The third argument runs once in a view's life, so a subscription goes there and is never doubled. A
+view is not reset: whoever takes it clears what its last use left. `All` lists every view made,
+taken or not, and `Clear` destroys them all at teardown. Destroying a single view yourself breaks
+the pool: `ReturnAll` and `Take` fail on it.
+
+When instances come and go one at a time, use `ObjectPool<T>`, which hands them back in no set order.
 
 ## À la carte
 

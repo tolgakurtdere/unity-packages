@@ -5,6 +5,20 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] - 2026-11-07
+
+A pool for views that a screen rebuilds as a set. PuzzleHub (game-puzzles) keeps its boards' cells
+this way, with nothing in the pool that belongs to the game, so it moves here.
+Design: `docs/specs/2026-11-07-tk-core-v0.10-design.md`.
+
+### Added
+
+- **`ViewPool<T>`** (`TK.Core.Utilities`) — `Take` hands out the views it holds in the order they
+  were made and makes one only when they run out; `ReturnAll` hides them all and starts again from
+  the first. A `created` callback runs once in a view's life, so a subscription is never doubled.
+  `All` lists every view made, and `Clear` destroys them all at teardown. It sits beside
+  `ObjectPool<T>`, which hands instances out one at a time in no set order.
+
 ## [0.9.0] - 2026-11-06
 
 A component that any game on a notched screen needs and the package did not have. PuzzleHub
