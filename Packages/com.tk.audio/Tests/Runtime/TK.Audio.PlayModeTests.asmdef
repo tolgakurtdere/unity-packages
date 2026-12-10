@@ -1,0 +1,14 @@
+{
+  "name": "TK.Audio.PlayModeTests",
+  "rootNamespace": "TK.Audio.Tests",
+  "references": [
+    "TK.Audio",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "overrideReferences": true,
+  "precompiledReferences": ["nunit.framework.dll"],
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+  "autoReferenced": false
+}

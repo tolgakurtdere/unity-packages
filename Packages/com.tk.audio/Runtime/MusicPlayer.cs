@@ -12,8 +12,8 @@ namespace TK.Audio
     /// crossfade, end-of-track monitor) is guarded by a generation counter — the latest request
     /// wins, superseded flows exit at their next await. While music is paused (ad mute or
     /// PauseMusic, applied via <see cref="SetPaused"/>) the sources are AudioSource.Pause()d and
-    /// the elapsed-based fade loops freeze, so playback resumes exactly where it was; the
-    /// position-based end monitor is naturally frozen (a paused source's time doesn't advance).
+    /// the elapsed-based fade loops freeze, so playback resumes exactly where it was; the end
+    /// monitor does not take a paused source for ended (its position is kept).
     /// The service owns the enabled/stop and requested-replay policy — this player just plays,
     /// crossfades, pauses, and stops what it's told. With two slots, a retarget during an active
     /// crossfade hard-cuts the oldest tail — accepted trade-off.
@@ -51,6 +51,7 @@ namespace TK.Audio
         private readonly Slot[] _slots;
         private readonly Dictionary<string, AsyncOperationHandle<AudioClip>> _preloaded = new();
         private int _activeIndex = -1;
+        private AudioClip _activeClip; // the clip PlayClip asked for, cleared by a stop
         private int _generation;
 
         private List<string> _playlistOrder;
@@ -77,8 +78,9 @@ namespace TK.Audio
 
         public void PlayClip(AudioClip clip, bool loop)
         {
-            if (ActivePlaylistKey == null && ActiveKey == null && HasActiveClip
-                && _slots[_activeIndex].Source.clip == clip) return; // idempotent
+            // idempotent, but not during a stop's fade-out, whose clip is still on the source
+            if (ActivePlaylistKey == null && ActiveKey == null && _activeClip == clip && HasActiveClip
+                && _slots[_activeIndex].Source.clip == clip) return;
 
             ClearPlaylist();
             StartTrack(new TrackRequest(null, clip, null, 1f, loop));
@@ -107,6 +109,7 @@ namespace TK.Audio
         {
             ClearPlaylist();
             ActiveKey = null;
+            _activeClip = null;
             FadeOutAndStopAsync(++_generation);
         }
 
@@ -150,7 +153,8 @@ namespace TK.Audio
             if (entry.AddressableClip == null || !entry.AddressableClip.RuntimeKeyIsValid()) return;
             if (_preloaded.ContainsKey(entry.Key)) return; // already warm
 
-            var load = entry.AddressableClip.LoadAssetAsync<AudioClip>();
+            // A handle of its own: AssetReference.LoadAssetAsync allows one live handle per reference.
+            var load = Addressables.LoadAssetAsync<AudioClip>(entry.AddressableClip.RuntimeKey);
             await load.Task;
 
             if (_owner.IsDisposed)
@@ -275,6 +279,7 @@ namespace TK.Audio
         private void StartTrack(TrackRequest request)
         {
             ActiveKey = request.Key;
+            _activeClip = request.Key == null ? request.Clip : null;
             RunTrackAsync(++_generation, request);
         }
 
@@ -296,7 +301,9 @@ namespace TK.Audio
                     }
                     else
                     {
-                        var load = request.Addressable.LoadAssetAsync<AudioClip>();
+                        // A handle of its own: AssetReference.LoadAssetAsync allows one live handle per
+                        // reference, so the same track requested again while its last load is alive failed.
+                        var load = Addressables.LoadAssetAsync<AudioClip>(request.Addressable.RuntimeKey);
                         handle = load;
                         await load.Task;
 
@@ -338,6 +345,8 @@ namespace TK.Audio
                 _activeIndex = nextIndex;
                 ApplyVolumes();
                 next.Source.Play();
+                var startedPlaying = next.Source.isPlaying; // false with no audio output or a disabled source
+                if (_owner.IsMusicPaused) next.Source.Pause(); // started under a mute: wait for it to lift
                 _consecutiveTrackFailures = 0; // a track that actually starts resets the failure run
 
                 var fade = Mathf.Max(0f, _owner.MusicCrossfadeSeconds);
@@ -371,7 +380,7 @@ namespace TK.Audio
 
                 if (request.LoopTrack) return; // looping single track — nothing to monitor
 
-                await MonitorTrackEndAsync(generation, next);
+                await MonitorTrackEndAsync(generation, next, startedPlaying);
             }
             catch (Exception exception)
             {
@@ -379,7 +388,7 @@ namespace TK.Audio
             }
         }
 
-        private async Awaitable MonitorTrackEndAsync(int generation, Slot slot)
+        private async Awaitable MonitorTrackEndAsync(int generation, Slot slot, bool startedPlaying)
         {
             // Always yield once before the first check: a clip shorter than the advance lead
             // would otherwise chain advances synchronously (unbounded recursion on a looping
@@ -387,18 +396,24 @@ namespace TK.Audio
             await Awaitable.NextFrameAsync();
 
             // Playlist tracks advance one crossfade early (seamless chaining); a plain non-looping
-            // track just plays out and clears the active state at its end.
+            // track just plays out and clears the active state at its end. A clip that ends between
+            // two frames reads time 0, so a source that played and now stands stopped at time 0 has
+            // ended too, even one that ended before this first check. A pause, by the package, by the
+            // engine on a focus loss or by AudioListener.pause, keeps the position and is not an end.
+            // With no audio output a source never plays, and only its time counts.
             while (IsCurrent(generation))
             {
                 var source = slot.Source;
                 if (!source || !source.clip) return;
 
+                var stopped = startedPlaying && !source.isPlaying && source.timeSamples == 0
+                              && !_owner.IsMusicPaused && !AudioListener.pause;
                 var lead = ActivePlaylistKey != null
                     ? Mathf.Max(Mathf.Max(0f, _owner.MusicCrossfadeSeconds), 0.05f)
                     : 0.02f;
                 var remaining = source.clip.length - source.time;
 
-                if (remaining <= lead)
+                if (stopped || remaining <= lead)
                 {
                     if (ActivePlaylistKey != null && _playlistOrder != null)
                     {
@@ -468,11 +483,17 @@ namespace TK.Audio
         {
             try
             {
-                var active = _activeIndex >= 0 ? _slots[_activeIndex] : null;
-                if (active == null || !active.Source || !active.Source.clip) return;
+                // Both slots: a stop during a crossfade must take the outgoing track down too, or it
+                // keeps playing at whatever weight the interrupted crossfade left it.
+                var fading = new List<(Slot slot, float start)>(_slots.Length);
+                foreach (var slot in _slots)
+                {
+                    if (slot.Source && slot.Source.clip) fading.Add((slot, slot.FadeWeight));
+                }
+
+                if (fading.Count == 0) return;
 
                 var fade = Mathf.Max(0f, _owner.MusicCrossfadeSeconds);
-                var start = active.FadeWeight;
                 var elapsed = 0f;
                 while (fade > 0f && elapsed < fade)
                 {
@@ -481,12 +502,13 @@ namespace TK.Audio
                     if (_owner.IsMusicPaused) continue; // freeze the fade-out while paused
 
                     elapsed += Time.unscaledDeltaTime;
-                    active.FadeWeight = Mathf.Lerp(start, 0f, Mathf.Clamp01(elapsed / fade));
+                    var t = Mathf.Clamp01(elapsed / fade);
+                    foreach (var (slot, start) in fading) slot.FadeWeight = Mathf.Lerp(start, 0f, t);
                     ApplyVolumes();
                 }
 
                 if (!IsCurrent(generation)) return;
-                ReleaseSlot(active);
+                foreach (var (slot, _) in fading) ReleaseSlot(slot);
                 _activeIndex = -1;
             }
             catch (Exception exception)

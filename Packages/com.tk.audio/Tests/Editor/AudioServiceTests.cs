@@ -127,6 +127,19 @@ namespace TK.Audio.Tests
             return null;
         }
 
+        private int MusicSourcesWithClip()
+        {
+            var count = 0;
+            foreach (Transform child in _service.Host)
+            {
+                if (!child.name.StartsWith("Music")) continue;
+                var source = child.GetComponent<AudioSource>();
+                if (source && source.clip) count++;
+            }
+
+            return count;
+        }
+
         // ---------- state / mute / persistence ----------
 
         [Test]
@@ -511,6 +524,110 @@ namespace TK.Audio.Tests
         }
 
         // ---------- mute / pause (v0.3) ----------
+
+        // A stop during a crossfade (0.4.2). EditMode never advances a frame, so a crossfade started here
+        // stays half-way: both tracks are on when the stop comes.
+        [Test]
+        public void StopMusic_DuringACrossfade_StopsBothTracks()
+        {
+            BuildCatalog();
+            _service = new AudioService(_catalog) { MusicCrossfadeSeconds = 0f };
+            _service.PlayMusic("music_a");
+            _service.MusicCrossfadeSeconds = 1f;
+            _service.PlayMusic("music_b");
+            Assert.AreEqual(2, MusicSourcesWithClip(), "sanity: both tracks are on during the crossfade");
+            _service.MusicCrossfadeSeconds = 0f; // the stop's own fade completes at once
+
+            _service.StopMusic();
+
+            Assert.AreEqual(0, MusicSourcesWithClip(), "the track that was fading out must stop too");
+        }
+
+        [Test]
+        public void MusicDisabled_DuringACrossfade_StopsBothTracks()
+        {
+            BuildCatalog();
+            _service = new AudioService(_catalog) { MusicCrossfadeSeconds = 0f };
+            _service.PlayMusic("music_a");
+            _service.MusicCrossfadeSeconds = 1f;
+            _service.PlayMusic("music_b");
+            _service.MusicCrossfadeSeconds = 0f;
+
+            _service.MusicEnabled = false;
+
+            Assert.AreEqual(0, MusicSourcesWithClip(), "the Music switch must silence both tracks");
+        }
+
+        [Test]
+        public void ATrackStartedWithNoMute_Plays()
+        {
+            BuildCatalog();
+            _service = new AudioService(_catalog) { MusicCrossfadeSeconds = 0f };
+
+            _service.PlayMusic("music_a");
+
+            Assert.IsTrue(MusicSourceWithClip().isPlaying);
+        }
+
+        [Test]
+        public void ATrackStartedWhilePaused_StaysPausedUntilTheMuteLifts()
+        {
+            BuildCatalog();
+            _service = new AudioService(_catalog) { MusicCrossfadeSeconds = 0f };
+            _service.PushMute();
+
+            _service.PlayMusic("music_a");
+
+            var source = MusicSourceWithClip();
+            Assert.IsNotNull(source, "sanity: the track is loaded");
+            Assert.IsFalse(source.isPlaying, "a track started under an ad's mute must not play");
+
+            _service.PopMute();
+
+            Assert.IsTrue(source.isPlaying, "it starts once the mute lifts");
+        }
+
+        [Test]
+        public void ATrackStartedWhilePaused_WithACrossfade_StaysPaused()
+        {
+            BuildCatalog();
+            _service = new AudioService(_catalog) { MusicCrossfadeSeconds = 1f };
+            _service.PushMute();
+
+            _service.PlayMusic("music_a");
+
+            Assert.IsFalse(MusicSourceWithClip().isPlaying, "the crossfade path must pause it too");
+        }
+
+        [Test]
+        public void AClip_RequestedAgainDuringTheStopsFade_PlaysAgain()
+        {
+            BuildCatalog();
+            var clip = CreateClip("direct");
+            _service = new AudioService(_catalog) { MusicCrossfadeSeconds = 0f };
+            _service.PlayMusic(clip);
+            _service.MusicCrossfadeSeconds = 1f;
+            _service.StopMusic(); // its fade-out stays half-way: EditMode never advances a frame
+
+            _service.PlayMusic(clip);
+
+            Assert.AreEqual(2, MusicSourcesWithClip(), "the clip must start again, not count as already playing");
+        }
+
+        [Test]
+        public void AClip_WithMusicOffAndOnDuringTheFade_PlaysAgain()
+        {
+            BuildCatalog();
+            var clip = CreateClip("direct");
+            _service = new AudioService(_catalog) { MusicCrossfadeSeconds = 0f };
+            _service.PlayMusic(clip);
+            _service.MusicCrossfadeSeconds = 1f;
+            _service.MusicEnabled = false;
+
+            _service.MusicEnabled = true;
+
+            Assert.AreEqual(2, MusicSourcesWithClip(), "Music On must start the clip again");
+        }
 
         [Test]
         public void PushMute_PausesMusicWithoutClearingIt()
