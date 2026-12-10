@@ -558,6 +558,147 @@ namespace TK.Ads.Tests
                 "destroying the banner must cancel the pending retry-recreate");
         }
 
+        // ── A failed banner load retried without hiding a live banner (0.2.2) ──
+
+        [Test]
+        public async Task AFailedRefreshOfALoadedBanner_DoesNotRecreateIt()
+        {
+            var gateway = new RecordingAdsGateway();
+            var svc = NewService(MakeSettings(), gateway, new FakeClock());
+            svc.InitializeAsync().Wait();
+            svc.ShowBanner();
+            gateway.DeliverBannerLoaded();
+            Assert.IsTrue(svc.IsBannerVisible, "sanity: on screen");
+
+            LogAssert.Expect(LogType.Warning, new Regex("keeps its ad")); // left to MAX at once, with no back-off
+            gateway.DeliverBannerLoadFailed("no fill"); // an auto-refresh that failed
+            await PollUntil(() => gateway.CreateBannerCalls >= 2, maxYields: 10);
+
+            Assert.AreEqual(1, gateway.CreateBannerCalls, "creating it again would hide the ad on screen");
+        }
+
+        [Test]
+        public async Task AFailedRefreshOfAHeldBanner_DoesNotRecreateIt()
+        {
+            var gateway = new RecordingAdsGateway();
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions { ShouldShowBanner = () => false });
+            svc.InitializeAsync().Wait();
+            gateway.DeliverBannerLoaded(); // held by the show gate, but it has its ad
+
+            gateway.DeliverBannerLoadFailed("no fill");
+            await PollUntil(() => gateway.CreateBannerCalls >= 2, maxYields: 10);
+
+            Assert.AreEqual(1, gateway.CreateBannerCalls);
+        }
+
+        [Test]
+        public async Task ABannerThatLoadsDuringTheRetryWait_IsNotRecreated()
+        {
+            var gateway = new RecordingAdsGateway();
+            var svc = NewService(MakeSettings(), gateway, new FakeClock());
+            svc.InitializeAsync().Wait();
+            svc.ShowBanner();
+
+            gateway.DeliverBannerLoadFailed("no fill"); // the first load failed; the retry waits
+            gateway.DeliverBannerLoaded();              // and the SDK's own retry loads it meanwhile
+            await PollUntil(() => gateway.CreateBannerCalls >= 2, maxYields: 10);
+
+            Assert.AreEqual(1, gateway.CreateBannerCalls, "creating it again would hide the ad that just loaded");
+            Assert.AreEqual(1, gateway.ShowBannerCalls, "sanity: it is on screen");
+        }
+
+        [Test]
+        public async Task ABannerRetry_WithTheLoadGateClosed_IsDropped()
+        {
+            var gateway = new RecordingAdsGateway();
+            var canLoad = true;
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions { ShouldLoadBanner = () => canLoad });
+            svc.InitializeAsync().Wait();
+            canLoad = false; // e.g. remove-ads bought
+
+            gateway.DeliverBannerLoadFailed("no fill");
+            await PollUntil(() => gateway.CreateBannerCalls >= 2, maxYields: 10);
+
+            Assert.AreEqual(1, gateway.CreateBannerCalls);
+        }
+
+        [Test]
+        public async Task ADroppedBannerRetry_IsStartedByShowBannerOnceTheGateOpens()
+        {
+            var gateway = new RecordingAdsGateway();
+            var canLoad = true;
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions { ShouldLoadBanner = () => canLoad });
+            svc.InitializeAsync().Wait();
+            canLoad = false;
+            gateway.DeliverBannerLoadFailed("no fill");
+            await PollUntil(() => false, maxYields: 5); // the retry runs, finds the gate closed, and drops
+            Assert.AreEqual(1, gateway.CreateBannerCalls, "sanity: dropped");
+
+            canLoad = true;
+            svc.ShowBanner();
+            svc.ShowBanner();
+
+            Assert.AreEqual(2, gateway.CreateBannerCalls, "loaded again, once");
+            gateway.DeliverBannerLoaded();
+            Assert.AreEqual(1, gateway.ShowBannerCalls, "and shown when it loads");
+        }
+
+        [Test]
+        public async Task ABannerThatLoadsAfterADroppedRetry_IsNotRecreatedWhenTheGateOpens()
+        {
+            var gateway = new RecordingAdsGateway();
+            var canLoad = true;
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions { ShouldLoadBanner = () => canLoad });
+            svc.InitializeAsync().Wait();
+            svc.ShowBanner();
+            canLoad = false;
+            gateway.DeliverBannerLoadFailed("no fill");
+            await PollUntil(() => false, maxYields: 5); // the retry finds the gate closed and drops
+            gateway.DeliverBannerLoaded();             // the SDK's own retry loads it anyway
+            Assert.AreEqual(1, gateway.ShowBannerCalls, "sanity: on screen");
+
+            canLoad = true;
+            svc.ShowBanner();
+
+            Assert.AreEqual(1, gateway.CreateBannerCalls, "creating it again would hide the ad on screen");
+        }
+
+        [Test]
+        public async Task ABannerThatLoadsDuringTheRetryWait_WithTheGateClosed_IsNotRecreatedWhenItOpens()
+        {
+            var gateway = new RecordingAdsGateway();
+            var canLoad = true;
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions { ShouldLoadBanner = () => canLoad });
+            svc.InitializeAsync().Wait();
+            svc.ShowBanner();
+            gateway.DeliverBannerLoadFailed("no fill");
+            gateway.DeliverBannerLoaded(); // loaded during the wait
+            canLoad = false;               // and the gate is closed when the wait ends
+            await PollUntil(() => false, maxYields: 5);
+
+            canLoad = true;
+            svc.ShowBanner();
+
+            Assert.AreEqual(1, gateway.CreateBannerCalls, "creating it again would hide the ad on screen");
+        }
+
+        [Test]
+        public async Task ARecreatedBannersFailedFirstLoad_IsRetried()
+        {
+            var gateway = new RecordingAdsGateway();
+            var svc = NewService(MakeSettings(), gateway, new FakeClock());
+            svc.InitializeAsync().Wait();
+            gateway.DeliverBannerLoaded();
+            svc.DestroyBanner();
+            svc.ShowBanner(); // a new banner, with no ad yet
+            Assert.AreEqual(2, gateway.CreateBannerCalls, "sanity: created again");
+
+            gateway.DeliverBannerLoadFailed("no fill");
+            await PollUntil(() => gateway.CreateBannerCalls >= 3);
+
+            Assert.AreEqual(3, gateway.CreateBannerCalls, "the new banner's failed first load is retried");
+        }
+
         [Test]
         public void Banner_DestroyThenShow_RecreatesAndShows()
         {

@@ -50,6 +50,8 @@ namespace TK.Ads
         private bool _bannerCreated;
         // The banner loaded while ShouldShowBanner was closed; the next ShowBanner() shows it.
         private bool _bannerLoadedWhileGated;
+        // The banner has loaded an ad since it was created (shown, hidden or held by the show gate).
+        private bool _bannerHasAd;
         // An interstitial load is requested and has not yet loaded, or failed and waits to retry.
         private bool _interstitialLoading;
 
@@ -189,6 +191,7 @@ namespace TK.Ads
         {
             _bannerCreated = true;
             _bannerDestroyed = false;
+            _bannerHasAd = false;
             _bannerRetry.OnSucceeded();
             _gateway.CreateBanner(_settings.BannerAdUnitId, _settings.bannerPosition, _settings.bannerBackgroundColor);
         }
@@ -196,6 +199,8 @@ namespace TK.Ads
         private void OnBannerLoaded()
         {
             if (_bannerDestroyed) return; // a late load of a destroyed banner: there is nothing to show
+            _bannerHasAd = true;
+            _bannerCreated = true; // it exists, even if a dropped retry marked it not created
             _bannerRetry.OnSucceeded();
             if (!Allowed(_options.ShouldShowBanner))
             {
@@ -208,13 +213,28 @@ namespace TK.Ads
                 _gateway.ShowBanner();
         }
 
+        // Only a banner with no ad yet is created again. A banner that holds an ad keeps it: MAX keeps
+        // refreshing it on its own, and both MAX bridges hide an ad view that is created a second time,
+        // so a re-create after a failed refresh took a live banner off the screen for good.
         private async void OnBannerLoadFailed(string message)
         {
             if (_bannerDestroyed) return;
+            if (_bannerHasAd)
+            {
+                Debug.LogWarning($"[AdsService] Banner load failed ({message}); it keeps its ad, and MAX refreshes it on its own while it is shown");
+                return;
+            }
+
             var delay = _bannerRetry.OnFailed();
             Debug.LogWarning($"[AdsService] Banner load failed ({message}); retrying in {delay}s");
             await DelayScaled(delay);
             if (_bannerDestroyed || _destroyed || State != AdsInitState.Initialized) return;
+            if (_bannerHasAd) return; // loaded during the wait (e.g. by the SDK's own retry)
+            if (!Allowed(_options.ShouldLoadBanner))
+            {
+                _bannerCreated = false; // dropped: the next ShowBanner() after the gate opens loads it again
+                return;
+            }
             _gateway.CreateBanner(_settings.BannerAdUnitId, _settings.bannerPosition, _settings.bannerBackgroundColor);
         }
 

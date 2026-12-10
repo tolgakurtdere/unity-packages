@@ -15,9 +15,10 @@ namespace TK.Ads
         public IAdsPacingResolver PacingResolver;
 
         /// <summary>
-        /// Read live. Checked at init, and by ShowBanner() when there is no banner (never created, or
-        /// destroyed): a banner the gate kept from init is created by the first ShowBanner() after it
-        /// opens. Closing it does not remove a banner that exists; use HideBanner() or DestroyBanner().
+        /// Read live. Checked at init, by ShowBanner() when there is no banner (never created, or
+        /// destroyed), and before the retry of a failed first load: a banner the gate kept from init,
+        /// or whose retry it dropped, is created by the first ShowBanner() after it opens. Closing it
+        /// does not remove a banner that exists; use HideBanner() or DestroyBanner().
         /// </summary>
         public Func<bool> ShouldLoadBanner;
         /// <summary>
