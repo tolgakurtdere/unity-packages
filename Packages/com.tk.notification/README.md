@@ -25,7 +25,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.notific
 Pinned to a released version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.notification#com.tk.notification/0.2.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.notification#com.tk.notification/0.2.1
 ```
 
 Its single dependency, `com.unity.mobile.notifications`, is on Unity's **default registry**, so there
@@ -60,17 +60,23 @@ Semantics: the window is `[StartHour, EndHour)` in device-local wall-clock time 
 exclusive. A fire time inside the window is moved to `EndHour:00`. Windows **wrap** across midnight: `23
 → 7` means "23:00 through 06:59", and a fire time in its late part (say 23:30) is shifted to 07:00 the
 next day. `default(QuietHoursSettings)` — and any window where `StartHour == EndHour` — is disabled (no
-shift). You can also feed the window from remote config; see **Feeding config from Remote Config**.
+shift). An hour of **24 means midnight** (24:00 is the next day's 00:00), so `22 → 24` is `22 → 0`. A window
+with any other hour outside 0-23 is ignored: the service logs a warning when it is set and schedules every
+request unshifted, instead of failing them. You can also feed the window from remote config; see **Feeding
+config from Remote Config**.
 
 ## Scheduling model
 
 - `NotificationRequest.DeliveryTime` is **absolute** — a `DateTime` in device-local wall-clock time. A
   relative reminder is your one-liner: `DateTime.Now.AddDays(3)`. The service stays clock-free (and so
-  fully testable): quiet-hours is a pure function of the time you pass.
+  fully testable): quiet-hours is a pure function of the time you pass (a UTC time is compared in the
+  device's local time).
 - **Cancel-all-then-reschedule.** `ScheduleAll(list)` cancels every currently scheduled notification,
   then schedules the given set in order. Call it on every launch/resume with your current reminder set
   and the OS always holds exactly that set — no drift, no duplicates. (`Schedule(one)` adds a single
-  notification without cancelling.)
+  notification without cancelling.) Each request is scheduled on its own: one the backend rejects is
+  logged and skipped, and the rest are still scheduled. If the cancel itself fails, nothing is scheduled,
+  since the old set may still be there.
 - **Ids are backend-assigned.** `Schedule` returns the `int?` id the backend assigned (null when
   unsupported); `Cancel(id)` cancels one. You rarely track ids for the funnel — you just re-declare the
   whole set.
@@ -167,8 +173,11 @@ defaults before config is fetched.
 - **Local-only in v1 — no push.** This package schedules *local* notifications only. Remote push (FCM)
   is deliberately out of scope, which is what keeps it Firebase-free. Push is a reserved v2 (an
   `IPushBackend` seam + a Firebase sample), not scaffolded now.
-- **`DeliveryTime` is device-local wall-clock.** It's not UTC and not affected by time zone travel after
-  scheduling — pick times the way a user reads a clock.
+- **`DeliveryTime` is device-local wall-clock.** Pick times the way a user reads a clock. Both backends fix
+  the fire instant when you schedule, so after time zone travel a notification fires at the same instant,
+  at a different wall-clock reading; the next `ScheduleAll` re-declares it in the new zone. A
+  `DateTimeKind.Utc` time is accepted too: the quiet-hours window is checked against its local time, and
+  it stays UTC if the window moves it.
 - **Re-declare your reminder set each launch.** `ScheduleAll` is the intended pattern: cancel-all-then-
   reschedule the full set on launch/resume (and after a permission or settings change). Don't
   incrementally add on every session, or you'll pile up duplicates.
