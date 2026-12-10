@@ -57,7 +57,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.ads
 Pinned to a released version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.ads#com.tk.ads/0.1.2
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.ads#com.tk.ads/0.2.1
 ```
 
 Unity resolves `com.applovin.mediation.ads` (and its transitive EDM4U dependency) automatically from
@@ -115,7 +115,8 @@ Runner, add `"testables": ["com.tk.ads"]` to your project's `Packages/manifest.j
    ```
 
    `HideBanner()` keeps the banner alive (just hidden); `DestroyBanner()` frees it entirely, and a
-   later `ShowBanner()` re-creates it and shows it once it reloads (reversible).
+   later `ShowBanner()` re-creates it (when `ShouldLoadBanner` allows) and shows it once it reloads
+   (reversible).
 
 See the `AdsDemo` sample for a runnable end-to-end version of this flow (on `FakeAdsGateway`, for a
 deterministic run with no MAX SDK involved).
@@ -213,6 +214,13 @@ outcome loop against `FakeAdsGateway` in manual mode, driven from `[ContextMenu]
   `ShouldLoadBanner`/`ShouldShowBanner` can block those formats (e.g. for a "remove ads" purchase),
   but there is no `ShouldShowRewarded` delegate — a rewarded ad is something the player actively opts
   into for a benefit, and removing that option isn't what "remove ads" purchases are for.
+- **The policy gates are read live, and take effect on the next call.** A `ShouldLoadInterstitial`
+  gate that is closed at init and opens later (e.g. `level >= 5`) gets its load started by the first
+  `ShowInterstitialAsync` after it opens; with MAX that call returns `false` while the ad loads and a
+  later one can show it (`FakeAdsGateway` in auto mode fills at once and shows it in the same call).
+  A `ShouldLoadBanner` gate that opens later gets its banner created by the next `ShowBanner()`, and
+  a banner that loaded while `ShouldShowBanner` was closed is shown by the next `ShowBanner()` after
+  it opens. Nothing polls the gates: without that next call, nothing changes.
 - **Init may sit in `Initializing` indefinitely with no network.** Like most mediation SDKs, MAX's
   init can hang or take a long time to resolve without connectivity, and there's no error callback
   guaranteeing it eventually reports failure (see `MaxAdsGateway`'s class doc: MAX 8.6.2 has no

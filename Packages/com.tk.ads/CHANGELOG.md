@@ -5,6 +5,42 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-10
+
+### Fixed
+
+- **A `ShouldLoadInterstitial` gate that opens during the session now starts a load.** A gate closed
+  at init (for example `level >= 5`) left nothing loaded once it opened: show requests returned
+  false and nothing started a load, so the session had no interstitials. The same happened when a
+  failed load's retry found the gate closed. A show request whose gates pass, with nothing ready
+  and no load on its way, now starts the load, also while pacing holds the show. With MAX that
+  request returns false while the ad loads, and a later one can show it (`FakeAdsGateway` in auto
+  mode fills at once and shows it in the same call). A load already on its way, or waiting out a
+  failed load's back-off, is not started again, including the back-off of a failed load the
+  service did not start. An ad that reads not ready with no load on its way (for example one that
+  expired) is loaded again the same way.
+- **A `ShouldLoadBanner` gate that opens during the session now creates the banner on
+  `ShowBanner()`.** The banner the gate kept from init was never created, and the intent waited for
+  a load that never came. `ShowBanner()` now creates it, and shows it when it loads.
+- **`ShowBanner()` after `DestroyBanner()` honours `ShouldLoadBanner`.** The re-create path skipped
+  the gate, so a banner destroyed after a remove-ads purchase came back on the next `ShowBanner()`
+  if only `ShouldLoadBanner` was gated.
+- **A banner that loads while `ShouldShowBanner` is closed is shown once the gate opens.** The load
+  was dropped, and MAX does not refresh a banner that is not shown, so `ShowBanner()` waited for a
+  load that never came. The load is now kept, and the first `ShowBanner()` after the gate opens
+  shows the banner.
+- **A late load of a destroyed banner is ignored.** It marked the banner loaded, so a `ShowBanner()`
+  with `ShouldLoadBanner` closed told the gateway to show a banner that no longer existed, and
+  `IsBannerVisible` read true.
+
+### Changed
+
+- The `AdsOptions` gates document when they are read, and the README says they take effect on the
+  next call.
+- After an interstitial closes, its reload is requested before `InterstitialClosed` is raised, so a
+  show request from an `InterstitialClosed` handler finds the load on its way and starts no second
+  one.
+
 ## [0.2.0] - 2026-07-24
 
 Consumer-feedback minor from the first real game integration (game-shikaku): the integration itself

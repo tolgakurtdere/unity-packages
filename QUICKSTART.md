@@ -191,7 +191,7 @@ one `scopedRegistries` key — merge, don't replace):
 **Install — Step 2** (pinned):
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.ads#com.tk.ads/0.2.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.ads#com.tk.ads/0.2.1
 ```
 
 **Setup:** create **Assets → Create → TK → Ads Settings** (ad unit ids per platform/format). Configure
@@ -477,7 +477,7 @@ the one you need) — there's no cross-package hard dependency.
 
 Be clear-eyed about what has and hasn't run:
 
-- **Unit-tested pure logic:** 667 EditMode tests across the packages (policy, state machines, catalogs,
+- **Unit-tested pure logic:** 687 EditMode tests across the packages (policy, state machines, catalogs,
   parsing, RTL, selection, wall-clock regeneration), and 10 PlayMode tests of music playback and popup transitions, run green
   in the dev harness.
 - **Never run on a device / store / configured project:** the IAP store flow, real MAX ad delivery,
