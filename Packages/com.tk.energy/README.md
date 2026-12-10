@@ -33,7 +33,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.energy
 Pinned to a released version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.energy#com.tk.energy/0.1.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.energy#com.tk.energy/0.1.1
 ```
 
 To see this package's EditMode tests in your own project's Test Runner, add
@@ -192,6 +192,19 @@ Stated honestly: the anchor clamp and the `Max` cap are the package's **only** b
 they do **not** stop a player who moves the device clock forward, banks the regenerated units, and
 moves the clock back — no purely local scheme can catch that. The package is deliberately **not
 server-authoritative**.
+
+Moving the clock **back** has two effects of its own:
+
+- **An unlimited window stretches.** `GrantUnlimited` stores the window's absolute end time, and the
+  window ends only when the clock reaches it; nothing clamps it. Grant 15 minutes, set the clock back a
+  year, and the window runs for a year of real time.
+- **Regeneration can be banked the other way round.** The anchor clamp, which keeps a clock set back
+  from locking the player out, moves the next unit to one interval after the earlier time and saves
+  it; setting the clock forward again then refills up to `Max`, the same gain as a forward roll.
+
+A regeneration cheat gains at most `Max` units per jump; the window's gain has no limit. The NTP clock
+below closes both, as long as the provider never falls back to the device clock (for example when it
+cannot sync, offline at launch).
 
 Two mitigations exist, and both are game-side:
 
