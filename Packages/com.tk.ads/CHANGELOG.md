@@ -5,6 +5,26 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - 2026-12-10
+
+### Fixed
+
+- **A failed load of a banner that holds an ad no longer takes it off the screen.** The retry
+  called `CreateBanner` again whatever the banner's state, and both MAX bridges hide an ad view
+  that is created a second time, then stop its auto-refresh when the next ad loads into the hidden
+  view. When MAX reports a failed auto-refresh through the load-failed callback (the bridges
+  forward every banner load failure; the native SDK is not in the package to confirm refreshes),
+  a visible banner was gone for the session while `IsBannerVisible` read true. A banner that
+  holds an ad (shown, hidden, or held by `ShouldShowBanner`) is now left to MAX's own refresh;
+  only a banner with no ad yet is retried, and not if it loaded during the back-off.
+- **The banner's retry honours `ShouldLoadBanner`.** A retry the gate drops is started again only
+  by the first `ShowBanner()` after the gate opens, as the interstitial's is by a show request; a
+  banner that loads anyway after the drop is not created a second time.
+
+### Changed
+
+- The package README's EditMode test count is current (it still said 66).
+
 ## [0.2.1] - 2026-12-10
 
 ### Fixed

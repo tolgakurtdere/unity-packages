@@ -57,7 +57,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.ads
 Pinned to a released version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.ads#com.tk.ads/0.2.1
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.ads#com.tk.ads/0.2.2
 ```
 
 Unity resolves `com.applovin.mediation.ads` (and its transitive EDM4U dependency) automatically from
@@ -192,7 +192,7 @@ ad delivery, build to a device and use AppLovin's **Mediation Debugger** — see
 
 ### Package tests & the demo
 
-The package ships 66 EditMode tests (policy units in isolation, the full `AdsService` state machine
+The package ships 94 EditMode tests (policy units in isolation, the full `AdsService` state machine
 against a recording double, `FakeAdsGateway`'s own behavior, and AdsService-through-FakeAdsGateway
 auto-mode integration cycles) — add
 `"testables": ["com.tk.ads"]` to your project's manifest (see Install above) to run them from your
@@ -221,6 +221,11 @@ outcome loop against `FakeAdsGateway` in manual mode, driven from `[ContextMenu]
   A `ShouldLoadBanner` gate that opens later gets its banner created by the next `ShowBanner()`, and
   a banner that loaded while `ShouldShowBanner` was closed is shown by the next `ShowBanner()` after
   it opens. Nothing polls the gates: without that next call, nothing changes.
+- **A banner that holds an ad is never re-created after a failed load.** MAX refreshes a banner on
+  its own while it is shown, and both MAX bridges hide an ad view that is created a second time.
+  So a failed refresh is logged and left to MAX; only a banner with no ad yet is retried, with the
+  usual back-off. If `ShouldLoadBanner` is closed when the back-off ends, the retry is dropped and
+  only the next `ShowBanner()` after the gate opens loads the banner again.
 - **Init may sit in `Initializing` indefinitely with no network.** Like most mediation SDKs, MAX's
   init can hang or take a long time to resolve without connectivity, and there's no error callback
   guaranteeing it eventually reports failure (see `MaxAdsGateway`'s class doc: MAX 8.6.2 has no
