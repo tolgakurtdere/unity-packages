@@ -5,6 +5,16 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-10
+
+### Documentation
+
+- The README's Cheat resistance section names what moving the device clock **back** does: an
+  unlimited window keeps its absolute end time, so with the clock set back a year a 15-minute window
+  runs for a year of real time (its gain has no limit), and the anchor clamp lets a back-then-forward
+  roll refill up to `Max`. The NTP clock seam closes both, as long as the provider never falls back to
+  the device clock. The README's install pin is now 0.1.1. No code change.
+
 ## [0.1.0] - 2026-07-25
 
 First release. A time-regenerating counter resource — lives, energy, stamina or tickets, depending

@@ -11,6 +11,8 @@ Unity 6000.3+ (the `MainToolbar` API shipped in Unity 6.3).
 - **Time Scale slider** — drag to set `Time.timeScale` live; range and default are configurable.
 - **Reset button** — snaps `Time.timeScale` back to the configured default.
 - **Play-mode reset** — `Time.timeScale` is restored to the default automatically when you exit Play mode.
+  Nothing is saved: the slider shows the real `Time.timeScale` and is never stored in the settings asset, so
+  dragging it never changes the shared asset.
 - **Scene buttons** — one toolbar button per scene you configure, so you can jump straight to any scene without hunting through the Project window. Buttons are disabled while in Play mode.
 
 ## Install
@@ -24,7 +26,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.toolbar
 To pin a specific released version, add the version tag:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.toolbar#com.tk.toolbar/0.1.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.toolbar#com.tk.toolbar/0.1.1
 ```
 
 ## Setup
@@ -39,3 +41,4 @@ Without a settings asset, the time scale controls fall back to sane defaults (0�
 
 - This package has zero dependencies and does not depend on `com.tk.core` — it can be installed standalone.
 - Editor-only: the `TK.Toolbar.Editor` assembly is restricted to the Editor platform and contributes nothing to player builds.
+- EditMode tests ship in `Tests/Editor`; add `"testables": ["com.tk.toolbar"]` to your project's manifest to run them. They read their own in-memory settings, never your `ToolbarSettings`, and create a temporary `Assets/TKToolbarTestTemp` folder (one unrelated asset) that they delete after each test.

@@ -1,6 +1,6 @@
 {
   "name": "com.tk.energy",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "displayName": "TK Energy",
   "description": "Time-regenerating counter resource (lives / energy / stamina / tickets): count + max, one unit per fixed interval computed from the wall clock, consume-per-action, optional unlimited window. Persisted through com.tk.core's ISaveSystem; injectable UTC clock.",
   "unity": "6000.0",

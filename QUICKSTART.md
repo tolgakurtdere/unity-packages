@@ -421,7 +421,7 @@ stamina or tickets. **Requires `com.tk.core`** (installed above).
 **Install** (pinned):
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.energy#com.tk.energy/0.1.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.energy#com.tk.energy/0.1.1
 ```
 
 **Wire** (in `GameRoot.Awake`):
@@ -450,7 +450,7 @@ package README's "Cheat resistance" section for the NTP-clock and encrypted-save
 **Install** (pinned):
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.toolbar#com.tk.toolbar/0.1.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.toolbar#com.tk.toolbar/0.1.1
 ```
 
 Adds a time-scale slider (+ reset) and configurable scene-switch buttons to the main toolbar. Configure
@@ -477,7 +477,7 @@ the one you need) — there's no cross-package hard dependency.
 
 Be clear-eyed about what has and hasn't run:
 
-- **Unit-tested pure logic:** 737 EditMode tests across the packages (policy, state machines, catalogs,
+- **Unit-tested pure logic:** 741 EditMode tests across the packages (policy, state machines, catalogs,
   parsing, RTL, selection, wall-clock regeneration), and 10 PlayMode tests of music playback and popup transitions, run green
   in the dev harness.
 - **Never run on a device / store / configured project:** the IAP store flow, real MAX ad delivery,

@@ -15,8 +15,8 @@ Personal, reusable Unity packages — game-agnostic systems extracted into insta
 | `com.tk.localization` | 0.2.0 | 6000.0+ | Localization framework over Unity Localization: per-locale TMP font swapping, an RTL text-shaping pipeline (Arabic/Farsi), and an injectable locale selection/persistence service. Standalone (no dependency on other `com.tk.*` packages); its dependencies `com.unity.localization` + `com.unity.ugui` are on Unity's default registry, so no scoped registries needed. | [README](Packages/com.tk.localization/README.md) |
 | `com.tk.audio` | 0.4.2 | 6000.0+ | Audio framework: Music/Sfx channels with game-owned settings, ref-counted temporary mute (ads-ready), pooled one-shot SFX with variations and retrigger throttling, and crossfading music with playlists and per-entry Addressables. Requires `com.tk.core`. | [README](Packages/com.tk.audio/README.md) |
 | `com.tk.haptics` | 0.2.0 | 6000.0+ | Cross-platform haptic feedback: `Impact` / `Selection` / `Notification` with an enable toggle, per-type throttling, and native iOS (Taptic) + Android (Vibrator) backends behind a testable seam with a no-op fallback. Android vibrations are classified by usage, so gameplay and notification haptics aren't muted by the OS touch-vibration setting. Standalone (no dependency on other `com.tk.*` packages); no scoped registries needed. | [README](Packages/com.tk.haptics/README.md) |
-| `com.tk.energy` | 0.1.0 | 6000.0+ | Time-regenerating counter resource (lives / energy / stamina / tickets): count + max, one unit per fixed interval of wall-clock time, consume-per-action, optional unlimited window, refill seams. Requires `com.tk.core`. | [README](Packages/com.tk.energy/README.md) |
-| `com.tk.toolbar` | 0.1.0 | 6000.3+ | Editor main-toolbar extensions: a time scale slider with reset, and configurable scene-switch buttons, built on Unity's official `MainToolbar` API. | [README](Packages/com.tk.toolbar/README.md) |
+| `com.tk.energy` | 0.1.1 | 6000.0+ | Time-regenerating counter resource (lives / energy / stamina / tickets): count + max, one unit per fixed interval of wall-clock time, consume-per-action, optional unlimited window, refill seams. Requires `com.tk.core`. | [README](Packages/com.tk.energy/README.md) |
+| `com.tk.toolbar` | 0.1.1 | 6000.3+ | Editor main-toolbar extensions: a time scale slider with reset, and configurable scene-switch buttons, built on Unity's official `MainToolbar` API. | [README](Packages/com.tk.toolbar/README.md) |
 
 ## Installing
 
@@ -152,7 +152,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.energy
 Pinned to a version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.energy#com.tk.energy/0.1.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.energy#com.tk.energy/0.1.1
 ```
 
 **com.tk.toolbar**
@@ -164,7 +164,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.toolbar
 Pinned to a version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.toolbar#com.tk.toolbar/0.1.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.toolbar#com.tk.toolbar/0.1.1
 ```
 
 Pinning to a tag is recommended for anything beyond local experimentation, since `main` moves as packages evolve.
@@ -182,8 +182,8 @@ Each package is versioned and tagged independently. Tags follow the format `<pac
 - `com.tk.localization/0.2.0`
 - `com.tk.audio/0.4.2`
 - `com.tk.haptics/0.2.0`
-- `com.tk.energy/0.1.0`
-- `com.tk.toolbar/0.1.0`
+- `com.tk.energy/0.1.1`
+- `com.tk.toolbar/0.1.1`
 
 Check each package's `package.json` for its current version, and the repo's tags for the full release history.
 
@@ -191,4 +191,4 @@ Check each package's `package.json` for its current version, and the repo's tags
 
 The repo root is a Unity **6000.3** host project used to develop and test the packages. The packages themselves are embedded under `Packages/` (`Packages/com.tk.core`, `Packages/com.tk.iap`, `Packages/com.tk.ads`, `Packages/com.tk.remoteconfig`, `Packages/com.tk.analytics`, `Packages/com.tk.notification`, `Packages/com.tk.localization`, `Packages/com.tk.audio`, `Packages/com.tk.haptics`, `Packages/com.tk.energy`, `Packages/com.tk.toolbar`), so changes are edited in place and picked up immediately by the host project.
 
-Tests live inside `com.tk.core`, `com.tk.iap`, `com.tk.ads`, `com.tk.remoteconfig`, `com.tk.analytics`, `com.tk.notification`, `com.tk.localization`, `com.tk.audio`, `com.tk.haptics`, and `com.tk.energy`, and run via the Unity **Test Runner** (EditMode; `com.tk.core` and `com.tk.audio` also have PlayMode tests). Open `Window → General → Test Runner` in the host project to run them.
+Tests live inside `com.tk.core`, `com.tk.iap`, `com.tk.ads`, `com.tk.remoteconfig`, `com.tk.analytics`, `com.tk.notification`, `com.tk.localization`, `com.tk.audio`, `com.tk.haptics`, `com.tk.energy`, and `com.tk.toolbar`, and run via the Unity **Test Runner** (EditMode; `com.tk.core` and `com.tk.audio` also have PlayMode tests). Open `Window → General → Test Runner` in the host project to run them.

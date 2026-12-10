@@ -1,6 +1,6 @@
 {
   "name": "com.tk.toolbar",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "displayName": "TK Toolbar",
   "description": "Editor main-toolbar extensions: time scale slider with reset, and configurable scene-switch buttons. Unity 6.3+ (official MainToolbar API).",
   "unity": "6000.3",
