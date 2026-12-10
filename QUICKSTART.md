@@ -329,7 +329,7 @@ mechanism, not the content.
 **Install** (pinned):
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.1.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.2.0
 ```
 
 **Setup:** `Edit → Project Settings → Localization` (create Settings, add locales, a String Table
@@ -341,7 +341,7 @@ Collection). Create a font map: **Assets → Create → TK/Localization/Locale F
 ```csharp
 var locales = new LocaleService(new PlayerPrefsLocalePersistence("your.game.localeCode"));
 Context.Register(locales);
-// in InitializeServicesAsync: await locales.InitializeAsync(); // saved → device → first available
+// in InitializeServicesAsync: await locales.InitializeAsync(); // saved → Unity startup choice → first
 ```
 
 On a `TMP_Text`, add **`Add Component → TK Localization → Localized TMP Text`**, assign a Localized
@@ -351,7 +351,7 @@ itself.
 
 **Gotcha:** `LocalizedTmpText` self-subscribes to `LocalizedString.StringChanged` — do **not** also add
 a `LocalizeStringEvent` to the same field. Use `FontLocalizer` (font-only) when the string is managed
-elsewhere.
+elsewhere, and write that string through its `SetText(string)` so RTL text gets its direction.
 
 ### `com.tk.audio` — music & sound effects
 
@@ -477,7 +477,7 @@ the one you need) — there's no cross-package hard dependency.
 
 Be clear-eyed about what has and hasn't run:
 
-- **Unit-tested pure logic:** 695 EditMode tests across the packages (policy, state machines, catalogs,
+- **Unit-tested pure logic:** 720 EditMode tests across the packages (policy, state machines, catalogs,
   parsing, RTL, selection, wall-clock regeneration), and 10 PlayMode tests of music playback and popup transitions, run green
   in the dev harness.
 - **Never run on a device / store / configured project:** the IAP store flow, real MAX ad delivery,

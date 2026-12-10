@@ -39,6 +39,7 @@ Some packages have only a plan: for those, the plan *is* the design record (a se
 | core 0.11.0 (review fixes: popups, logs, level loop) | — (plan is the design record) | [`plans/2026-12-10-tk-core-v0.11.md`](plans/2026-12-10-tk-core-v0.11.md) |
 | ads 0.2.1 (a load gate that opens during the session) | — (plan is the design record) | [`plans/2026-12-10-tk-ads-v0.2.1.md`](plans/2026-12-10-tk-ads-v0.2.1.md) |
 | ads 0.2.2 (a failed banner load retried without hiding a live banner) | — (plan is the design record) | [`plans/2026-12-10-tk-ads-v0.2.2.md`](plans/2026-12-10-tk-ads-v0.2.2.md) |
+| localization 0.2.0 (direction from content, Unity's device language, RTLTMPro notice) | — (plan is the design record) | [`plans/2026-12-10-tk-localization-v0.2.md`](plans/2026-12-10-tk-localization-v0.2.md) |
 
 ## Dependency versions
 

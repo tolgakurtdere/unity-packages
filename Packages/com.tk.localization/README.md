@@ -1,9 +1,9 @@
 # TK Localization
 
 A localization framework built on **Unity Localization** (`com.unity.localization`): per-locale **TMP font
-swapping** (font + material + text direction), an **RTL text-shaping pipeline** (Arabic/Farsi glyph shaping,
-tashkeel, ligatures, rich-text-preserving reversal), and a clean, injectable **locale selection +
-persistence** service. It extracts the genuinely reusable *mechanism* from a comprehensive game localization
+swapping** (font + material), an **RTL text-shaping pipeline** (Arabic/Farsi glyph shaping, tashkeel,
+ligatures, rich-text tags) that sets each string's direction from its content, and a clean, injectable
+**locale selection + persistence** service. It extracts the genuinely reusable *mechanism* from a comprehensive game localization
 system and fixes that code's rough edges — no Odin dependency, correct per-locale font fallback, no silent
 null fonts, no fragile persistent-listener wiring, no hardcoded game keys, all pure logic unit-tested.
 
@@ -15,9 +15,9 @@ assets, and its own table-name / key conventions.
 | Module | Location | What it gives you |
 | --- | --- | --- |
 | Font map | `Runtime/Fonts/LocaleFontMap.cs`, `LocaleFontInfo.cs` | `LocaleFontInfo` — one locale's TMP font + optional material + RTL flag (ScriptableObject). `LocaleFontMap` — locale→font map with a **mandatory Fallback**; `Resolve(locale)` returns the mapped font, else the **requested** locale's fallback chain, else Fallback — never null while Fallback is set. |
-| Font components | `Runtime/Fonts/FontLocalizer.cs`, `Runtime/Text/LocalizedTmpText.cs` | `FontLocalizer` — drop-on `TMP_Text` component that applies the locale font/material/direction and re-applies on every locale change (font only). `LocalizedTmpText` — all-in-one: resolves a `LocalizedString`, RTL-shapes it, writes it to the text, and swaps the font — no `LocalizeStringEvent` wiring needed. |
-| RTL | `Runtime/Rtl/RtlText.cs` (+ `Runtime/Rtl/` pipeline) | `RtlText` — pure `IsRtl(string)` / `Fix(string)`. Shapes Arabic/Farsi (glyph forms, tashkeel, ligatures), preserves rich-text tags, reverses for display; LTR passes through. Self-contained — no Unity Localization dependency. |
-| Locale service | `Runtime/Locale/LocaleService.cs`, `LocaleSelection.cs`, `ILocalePersistence.cs`, `PlayerPrefsLocalePersistence.cs` | `LocaleService` — selection/persistence/init/events over Unity Localization; `IsRtl` via `CultureInfo` (no hardcoded code list). `ILocalePersistence` seam + `PlayerPrefsLocalePersistence` (game-provided key). `LocaleSelection.Choose` — pure saved→device→first decision. |
+| Font components | `Runtime/Fonts/FontLocalizer.cs`, `Runtime/Text/LocalizedTmpText.cs` | `FontLocalizer` — drop-on `TMP_Text` component that applies the locale font/material and re-applies on every locale change (font only). `LocalizedTmpText` — all-in-one: resolves a `LocalizedString`, writes it with the direction its content needs (RTL shaped and right-to-left), and swaps the font — no `LocalizeStringEvent` wiring needed. |
+| RTL | `Runtime/Rtl/RtlText.cs` (+ `Runtime/Rtl/` pipeline), `Runtime/Text/TmpRtl.cs` | `TmpRtl.SetText(text, value)` — writes a string to a `TMP_Text` with its direction: RTL content shaped and laid out right-to-left, anything else as is, left-to-right. `RtlText` — pure `IsRtl(string)` / `Fix(string)`, the shaping under it (glyph forms, tashkeel, ligatures, rich-text tags; LTR passes through). The pipeline is adapted from RTLTMPro (MIT; see `Third Party Notices.md`). |
+| Locale service | `Runtime/Locale/LocaleService.cs`, `LocaleSelection.cs`, `ILocalePersistence.cs`, `PlayerPrefsLocalePersistence.cs` | `LocaleService` — selection/persistence/init/events over Unity Localization; `IsRtl` via `CultureInfo` (no hardcoded code list). `ILocalePersistence` seam + `PlayerPrefsLocalePersistence` (game-provided key). `LocaleSelection.Choose` — pure saved→startup→first decision. |
 
 ## Install
 
@@ -30,7 +30,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localiz
 Pinned to a released version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.1.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.2.0
 ```
 
 Its dependencies — `com.unity.localization` and `com.unity.ugui` (which provides TextMeshPro in Unity 6) —
@@ -44,7 +44,8 @@ to your project's `Packages/manifest.json` `testables`.
 
 1. Set up Unity Localization in your project (`Edit → Project Settings → Localization`): create the
    Localization Settings, add your locales, and create a String Table Collection with your entries.
-2. Bootstrap the locale service once at startup (saved → device → first available):
+2. Bootstrap the locale service once at startup (the player's saved choice → Unity's startup choice → first
+   available):
 
    ```csharp
    var service = new LocaleService(new PlayerPrefsLocalePersistence("your.game.localeCode"));
@@ -69,32 +70,64 @@ locale to a `LocaleFontInfo` (font + optional material + RTL flag). It has a **m
   no silent missing-font. If Fallback is left empty, `Resolve` logs an error and returns null (the only null
   path — a config mistake, not per-locale silence).
 
-The font components apply the resolved info to the `TMP_Text`: `font`, `fontSharedMaterial` (only when the
-info's Material is set), and `isRightToLeftText` (from the info's RTL flag). See the **Font Setup** sample
+The font components apply the resolved info to the `TMP_Text`: `font`, and `fontSharedMaterial` only when the
+info's Material is set. They leave the text direction alone: it follows each string's content (see **RTL**),
+since a score or a Latin word in an Arabic locale must still read left-to-right. The info's RTL flag is not
+applied to text; it stays for your own layout (for example mirroring a screen). See the **Font Setup** sample
 for the full walkthrough.
 
 ## RTL
 
-`RtlText` is the pure shaping API:
+Write any string you set from code with `TmpRtl.SetText`:
 
 ```csharp
-if (RtlText.IsRtl(value)) value = RtlText.Fix(value); // shape Arabic/Farsi for a left-to-right text box
+TmpRtl.SetText(label, value); // RTL content: shaped + isRightToLeftText = true; anything else: as is, false
 ```
 
-`Fix` shapes glyphs by position, restores tashkeel, resolves ligatures, preserves rich-text tags, and
-reverses the flow for display; non-RTL input (including null/empty) is returned unchanged. **`LocalizedTmpText`
-does this for you** — it auto-shapes each resolved string, so you rarely call `RtlText` directly. The shaper
-reuses a static buffer and is **main-thread-affine** — call it from Unity's main thread.
+The shaped text and TMP's right-to-left mode belong together: `RtlText.Fix` keeps the first letter first,
+and `isRightToLeftText` places it rightmost. A shaped string in a left-to-right box reads backwards, and a
+score in a right-to-left box shows `001` for `100`, so set both from the string, never from the locale.
+Digits inside RTL text — ASCII, Persian (`۱۲`) or Arabic-Indic (`١٢`) — read left-to-right.
+**`LocalizedTmpText` does this for you** for each resolved string.
+
+A string's direction comes from its first letter outside rich-text tags, as a paragraph's does under the
+Unicode bidi rule: a string that starts with a Latin word (`"VIP عضوية"`) is laid out left-to-right and its
+Arabic is not shaped. Start RTL strings with their RTL text. `RtlText.IsRtl` / `RtlText.Fix` are the pure
+pieces under `TmpRtl`; `Fix` returns non-RTL input (including null/empty) unchanged. The shaper reuses a
+static buffer and is **main-thread-affine** — call it from Unity's main thread.
+
+The pipeline is adapted from RTLTMPro, under the MIT license; see `Third Party Notices.md`.
 
 ## Locale selection
 
 `LocaleService` owns selection and persistence over Unity Localization:
 
 - `InitializeAsync()` — awaits `LocalizationSettings.InitializationOperation`, then applies
-  `LocaleSelection.Choose(saved, device, available)`: the saved code if still available, else the device
-  language, else the first available locale.
+  `LocaleSelection.Choose(saved, startup, available)`: the player's saved code if still available, else
+  Unity Localization's startup choice, else the first available locale. It raises `OnLocaleChanged` and
+  **saves nothing**: only the player's own choice is saved.
+- **The device language is Unity's to read.** The startup choice comes from the Localization Settings'
+  **Locale Selectors** (by default Command Line, then System Locale, then Specific Locale). The System Locale
+  Selector reads the device language with its region and script (iOS preferred languages, Android
+  language tags, then the system culture) and falls back to parent cultures; how well a region or script
+  variant matches depends on the tag the OS reports. Keep it in the list if you want the device language.
+- **Do not add Unity's `PlayerPrefLocaleSelector`** alongside `LocaleService`: it saves every startup pick
+  itself, which brings back the sticky automatic choice. Persistence belongs to `ILocalePersistence`.
+- When init switches to the saved choice, it waits for Unity Localization to reload for that locale before
+  it returns and raises `OnLocaleChanged`, so string tables are ready right after `await InitializeAsync()`.
 - `SetLocale(string)` — returns `false` and does nothing if the code isn't available; otherwise sets the
   selected locale, persists the code, and raises `OnLocaleChanged`. `SetLocale(Locale)` is the typed form.
+  Call it only for the player's choice (a language picker).
+- **Upgrading from 0.1.0 (direction):** `FontLocalizer` no longer sets `isRightToLeftText` from the font
+  info. Code that shaped text with `RtlText.Fix` and relied on that flag now reads backwards: write it
+  with `FontLocalizer.SetText(value)` or `TmpRtl.SetText(text, value)` instead. A `LocalizeStringEvent`
+  feeding a `FontLocalizer` should call `FontLocalizer.SetText` from its **Update String** (or switch the
+  label to `LocalizedTmpText`).
+- **Upgrading from 0.1.0 (saved locale):** 0.1.0 also saved the locale it picked at first launch, so on devices that ran
+  it the saved code wins as if the player had chosen it, including a wrong pick for a region-variant locale.
+  The package cannot tell those saves from a player's choice. A game that shipped 0.1.0 with region or
+  script variants can move to a new persistence key once (players' earlier explicit choices are then dropped,
+  and each device starts again from Unity's startup choice).
 - `Current` / `CurrentCulture` / `Available` / `IsRtl` — `IsRtl` is `CurrentCulture.TextInfo.IsRightToLeft`
   (culture-driven, **no hardcoded `"ar"` list**). Never throws on an unknown code.
 
@@ -112,8 +145,10 @@ system) by implementing the interface — the package stays standalone (no `com.
 - **`LocalizedTmpText` needs no `LocalizeStringEvent`.** It subscribes to its `LocalizedString.StringChanged`
   (Unity's own event — fires immediately and on every locale change), so string + RTL + font all refresh
   automatically. Don't also add a `LocalizeStringEvent` to the same field.
-- **`FontLocalizer` is font-only.** It applies the locale font/material/direction but does **not** set the
-  text — use it when the string is managed elsewhere. For all-in-one, use `LocalizedTmpText`.
+- **`FontLocalizer` is font-only.** It applies the locale font/material on locale change but does not set the
+  text by itself — use it when the string is managed elsewhere, and write that string with its
+  `SetText(value)` (or `TmpRtl.SetText(text, value)`) so RTL content is shaped and laid out right-to-left and
+  digits stay left-to-right. For all-in-one, use `LocalizedTmpText`.
 - **Assign the map's Fallback.** A `LocaleFontMap` with no Fallback is the one case `Resolve` returns null
   (and logs an error). Always set it.
 

@@ -6,7 +6,8 @@ namespace TK.Localization.Samples.IntegrationExamples
     /// The one-time locale bootstrap you run at startup. It constructs a <see cref="LocaleService"/> over a
     /// <see cref="PlayerPrefsLocalePersistence"/> and awaits <see cref="LocaleService.InitializeAsync"/>,
     /// which waits for Unity Localization to finish initializing, then applies the chosen locale:
-    /// saved (if still available) → device language (if available) → first available.
+    /// the player's saved choice (if still available) → Unity's startup choice → first available; it saves
+    /// nothing (only the player's own SetLocale does).
     ///
     /// Do this once, early. Keep the <see cref="LocaleService"/> instance around (a field on a bootstrapper,
     /// a service locator, your DI container) and hand it to whatever changes the language — e.g. the

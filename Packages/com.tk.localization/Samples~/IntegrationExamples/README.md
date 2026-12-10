@@ -12,7 +12,7 @@ your own table-name / key conventions.
 
 The one-time startup bootstrap. Constructs a `LocaleService` over a `PlayerPrefsLocalePersistence` and
 awaits `InitializeAsync()`, which waits for Unity Localization to initialize and then applies the chosen
-locale (saved → device → first available):
+locale (the player's saved choice → Unity's startup choice → first available) and saves nothing:
 
 ```csharp
 var service = new LocaleService(new PlayerPrefsLocalePersistence("your.game.localeCode"));
@@ -59,7 +59,8 @@ These are the in-scene components you drop on TMP objects — no code, just the 
   and swaps the font per locale — all via `LocalizedString.StringChanged`, so no `LocalizeStringEvent`
   wiring is required.
 - **`FontLocalizer`** — add to a `TMP_Text` whose string is managed elsewhere (a `LocalizeStringEvent`, or
-  your code) and assign a **LocaleFontMap**. It applies only the locale's font/material/direction, and
-  re-applies whenever the selected locale changes.
+  your code) and assign a **LocaleFontMap**. It applies only the locale's font/material, and re-applies
+  whenever the selected locale changes. Send the string through its `SetText(string)` (a
+  `LocalizeStringEvent`'s **Update String**, or your code) so its direction follows its content.
 
 See the **Font Setup** sample for how to build the `LocaleFontMap` these reference.

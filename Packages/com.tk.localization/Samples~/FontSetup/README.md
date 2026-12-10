@@ -21,8 +21,9 @@ their own.
 - **Font** — the `TMP_FontAsset` for this script (required).
 - **Material** — an optional material preset (outline, gradient, …). Leave empty to use the font's default
   material; the localizer only overrides the material when this is set.
-- **Right To Left** — tick for Arabic/Farsi/Hebrew fonts. This sets `TMP_Text.isRightToLeftText` when the
-  font is applied. (Text *shaping* is separate — `LocalizedTmpText` handles that via the RTL pipeline.)
+- **Right To Left** — tick for Arabic/Farsi/Hebrew fonts. Since 0.2.0 the package does not apply it to text:
+  each string's direction follows its content (`LocalizedTmpText` and `TmpRtl.SetText` shape RTL content and
+  set `isRightToLeftText` to match). The flag stays for your own layout, such as mirroring a screen.
 
 Make one per distinct font (not necessarily one per locale — several locales can share a `LocaleFontInfo`).
 
@@ -57,7 +58,9 @@ On each `TMP_Text` you want localized:
   text *and* swaps the font per locale.
 - **`FontLocalizer`** (`Add Component → TK Localization → Font Localizer`) — use this instead when the
   string is managed elsewhere (a `LocalizeStringEvent`, or your own code) and you only want the font swap.
-  Assign just the **LocaleFontMap**.
+  Assign just the **LocaleFontMap**, and route the string through its `SetText(string)` (wire a
+  `LocalizeStringEvent`'s **Update String** to it, or call it from code) so RTL text is shaped and laid out
+  right-to-left and digits stay left-to-right.
 
 Both re-apply automatically when the selected locale changes (they subscribe in `OnEnable`, unsubscribe in
 `OnDisable`) — no manual event wiring.

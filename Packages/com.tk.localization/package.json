@@ -1,6 +1,6 @@
 {
   "name": "com.tk.localization",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "TK Localization",
   "description": "Localization framework over Unity Localization: per-locale TMP font swapping, an RTL text-shaping pipeline, and an injectable locale selection/persistence service.",
   "unity": "6000.0",
