@@ -24,8 +24,10 @@ namespace TK.Localization.Tests
         }
 
         [Test]
-        public void Apply_SetsRightToLeftDirection()
+        public void Apply_LeavesTheTextDirectionAlone()
         {
+            // Direction follows each string's content (TmpRtl), not the locale: a score in an Arabic locale
+            // must stay left-to-right.
             var info = ScriptableObject.CreateInstance<LocaleFontInfo>();
             var so = new UnityEditor.SerializedObject(info);
             so.FindProperty("_rightToLeft").boolValue = true;
@@ -34,7 +36,7 @@ namespace TK.Localization.Tests
             _text.isRightToLeftText = false;
             TmpFontApplier.Apply(_text, info);
 
-            Assert.IsTrue(_text.isRightToLeftText);
+            Assert.IsFalse(_text.isRightToLeftText);
             Object.DestroyImmediate(info);
         }
 

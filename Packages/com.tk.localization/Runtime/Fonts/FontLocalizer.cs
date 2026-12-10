@@ -6,9 +6,10 @@ using UnityEngine.Localization.Settings;
 namespace TK.Localization
 {
     /// <summary>
-    /// Applies the active locale's font/material/direction to this TMP_Text, and re-applies automatically when
-    /// the selected locale changes. Handles the FONT only — the text/string is managed elsewhere (e.g. a
-    /// LocalizeStringEvent, or code). Subscribes in OnEnable, unsubscribes in OnDisable (no persisted wiring).
+    /// Applies the active locale's font/material to this TMP_Text, and re-applies automatically when the
+    /// selected locale changes. Handles the FONT only — the text/string is managed elsewhere (e.g. code), and
+    /// so is its direction: write strings with <see cref="TmpRtl.SetText"/>, which shapes RTL content and sets
+    /// the direction to match. Subscribes in OnEnable, unsubscribes in OnDisable (no persisted wiring).
     /// </summary>
     [AddComponentMenu("TK Localization/Font Localizer")]
     [RequireComponent(typeof(TMP_Text))]
@@ -33,6 +34,16 @@ namespace TK.Localization
         private void OnSelectedLocaleChanged(Locale locale) => ApplyFor(locale);
 
         public void Apply() => ApplyFor(LocalizationSettings.SelectedLocale);
+
+        /// <summary>
+        /// Writes <paramref name="value"/> to this text with the direction its content needs (see
+        /// <see cref="TmpRtl.SetText"/>). Wire a LocalizeStringEvent's Update String here, or call it from code.
+        /// </summary>
+        public void SetText(string value)
+        {
+            if (!_text) _text = GetComponent<TMP_Text>();
+            TmpRtl.SetText(_text, value);
+        }
 
         private void ApplyFor(Locale locale)
         {

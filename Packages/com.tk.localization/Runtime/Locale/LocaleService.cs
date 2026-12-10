@@ -3,38 +3,50 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading.Tasks;
 using UnityEngine.Localization;
-using UnityEngine.Localization.Settings;
 
 namespace TK.Localization
 {
     /// <summary>
-    /// Locale selection + persistence over Unity Localization. Picks saved → device → first available on init,
-    /// persists on change, exposes culture/RTL/change-event. Main-thread-affine. Never throws on an unknown code.
+    /// Locale selection + persistence over Unity Localization. On init picks the saved choice if still available,
+    /// else keeps Unity's startup choice (its Locale Selectors), else the first available, and saves nothing:
+    /// only <see cref="SetLocale(string)"/> and <see cref="SetLocale(Locale)"/>, the player's own choice, save. Exposes culture/RTL/change-event.
+    /// Main-thread-affine. Never throws on an unknown code.
     /// </summary>
     public sealed class LocaleService
     {
         private readonly ILocalePersistence _persistence;
+        private readonly ILocaleSettings _settings;
 
-        public LocaleService(ILocalePersistence persistence)
+        public LocaleService(ILocalePersistence persistence) : this(persistence, new UnityLocaleSettings()) { }
+
+        internal LocaleService(ILocalePersistence persistence, ILocaleSettings settings)
         {
             _persistence = persistence ?? throw new ArgumentNullException(nameof(persistence));
+            _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         }
 
         public event Action<Locale> OnLocaleChanged;
 
-        public IReadOnlyList<Locale> Available => LocalizationSettings.AvailableLocales.Locales;
-        public Locale Current => LocalizationSettings.SelectedLocale;
+        public IReadOnlyList<Locale> Available => _settings.Available;
+        public Locale Current => _settings.Selected;
         public CultureInfo CurrentCulture =>
             Current ? Current.Identifier.CultureInfo : CultureInfo.InvariantCulture;
         public bool IsRtl => CurrentCulture.TextInfo.IsRightToLeft;
 
         public async Task InitializeAsync()
         {
-            await LocalizationSettings.InitializationOperation.Task;
+            await _settings.InitializeAsync();
             var codes = ToCodes(Available);
-            var device = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
-            var chosen = LocaleSelection.Choose(_persistence.Load(), device, codes);
-            if (chosen != null) SetLocale(chosen);
+            var startupLocale = Current; // Unity's choice, region and script included
+            var startup = startupLocale ? startupLocale.Identifier.Code : null;
+            var chosen = FindAvailable(LocaleSelection.Choose(_persistence.Load(), startup, codes));
+            if (!chosen) return;
+            if (!ReferenceEquals(chosen, startupLocale))
+            {
+                _settings.Selected = chosen;
+                await _settings.InitializeAsync(); // Unity reloads for the new locale: wait for its tables
+            }
+            OnLocaleChanged?.Invoke(chosen); // not saved: a later launch on another device language follows it
         }
 
         public bool SetLocale(string localeCode)
@@ -48,7 +60,7 @@ namespace TK.Localization
         public void SetLocale(Locale locale)
         {
             if (!locale) throw new ArgumentNullException(nameof(locale));
-            LocalizationSettings.SelectedLocale = locale;
+            _settings.Selected = locale;
             _persistence.Save(locale.Identifier.Code);
             OnLocaleChanged?.Invoke(locale);
         }

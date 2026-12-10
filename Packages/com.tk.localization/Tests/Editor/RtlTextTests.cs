@@ -9,6 +9,45 @@ namespace TK.Localization.Tests
         private const string Arabic = "مرحبا";
 
         [Test]
+        public void Fix_KeepsLogicalOrder_ForTmpsRightToLeftMode()
+        {
+            // ba + ta: shaped to ba's initial form and ta's final form, first letter first. TMP's
+            // right-to-left mode then places the first glyph rightmost; a left-to-right box would show
+            // them reversed.
+            Assert.AreEqual("\uFE91\uFE96", RtlText.Fix("\u0628\u062A"));
+        }
+
+        // In TMP's right-to-left mode the string is drawn last character leftmost, so a number reads correctly
+        // when its digits come out reversed at the end of the shaped text.
+        [Test]
+        public void Fix_LeavesAsciiDigitsReadableInRightToLeftMode()
+        {
+            Assert.That(RtlText.Fix("مرحبا 100"), Does.EndWith(" 001"));
+        }
+
+        [Test]
+        public void Fix_LeavesPersianDigitsReadableInRightToLeftMode()
+        {
+            // "level 12" with Persian digits; without the fix the screen shows 21.
+            Assert.That(RtlText.Fix("سطح \u06F1\u06F2"), Does.EndWith(" \u06F2\u06F1"));
+        }
+
+        [Test]
+        public void Fix_LeavesArabicIndicDigitsReadableInRightToLeftMode()
+        {
+            Assert.That(RtlText.Fix("المستوى \u0661\u0662"), Does.EndWith(" \u0662\u0661"));
+        }
+
+        [Test]
+        public void Fix_KeepsRichTextTagsAroundTheText()
+        {
+            var result = RtlText.Fix("<b>" + Arabic + "</b>");
+
+            Assert.That(result, Does.StartWith("<b>"));
+            Assert.That(result, Does.EndWith("</b>"));
+        }
+
+        [Test]
         public void IsRtl_ArabicString_True()
         {
             Assert.IsTrue(RtlText.IsRtl(Arabic));

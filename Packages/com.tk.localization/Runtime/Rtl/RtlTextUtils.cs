@@ -38,8 +38,10 @@ namespace TK.Localization
 
         public static bool IsNumber(char ch, bool preserveNumbers, bool farsi)
         {
+            // Digits typed in Persian or Arabic-Indic form are numbers too: they read left-to-right inside RTL
+            // text, like ASCII digits (a change from RTLTMPro, which counted only ASCII digits here).
             if (preserveNumbers)
-                return IsEnglishNumber(ch);
+                return IsEnglishNumber(ch) || IsFarsiNumber(ch) || IsHinduNumber(ch);
 
             if (farsi)
                 return IsFarsiNumber(ch);

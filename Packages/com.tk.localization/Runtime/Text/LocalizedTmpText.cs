@@ -6,9 +6,10 @@ using UnityEngine.Localization.Settings;
 namespace TK.Localization
 {
     /// <summary>
-    /// All-in-one localized TMP text: resolves a LocalizedString, RTL-shapes it when needed, writes it to the
-    /// TMP_Text, and (if a font map is assigned) applies the locale font. Uses LocalizedString.StringChanged,
-    /// which fires immediately and on every locale change — no LocalizeStringEvent wiring required.
+    /// All-in-one localized TMP text: resolves a LocalizedString, writes it to the TMP_Text with the direction
+    /// its content needs (RTL content shaped and laid out right-to-left, see <see cref="TmpRtl"/>), and (if a
+    /// font map is assigned) applies the locale font. Uses LocalizedString.StringChanged, which fires
+    /// immediately and on every locale change — no LocalizeStringEvent wiring required.
     /// </summary>
     [AddComponentMenu("TK Localization/Localized TMP Text")]
     [RequireComponent(typeof(TMP_Text))]
@@ -35,7 +36,7 @@ namespace TK.Localization
         private void OnStringChanged(string value)
         {
             if (!_text) return;
-            _text.text = RtlText.IsRtl(value) ? RtlText.Fix(value) : value;
+            TmpRtl.SetText(_text, value);
             if (_map)
                 TmpFontApplier.Apply(_text, _map.Resolve(LocalizationSettings.SelectedLocale));
         }
