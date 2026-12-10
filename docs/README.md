@@ -34,6 +34,7 @@ Some packages have only a plan: for those, the plan *is* the design record (a se
 | core 0.8.0 (what PuzzleHub needs) | [`specs/2026-11-03-tk-core-v0.8-design.md`](specs/2026-11-03-tk-core-v0.8-design.md) | [`plans/2026-11-03-tk-core-v0.8.md`](plans/2026-11-03-tk-core-v0.8.md) |
 | core 0.9.0 (safe area fitter) | [`specs/2026-11-06-tk-core-v0.9-design.md`](specs/2026-11-06-tk-core-v0.9-design.md) | [`plans/2026-11-06-tk-core-v0.9.md`](plans/2026-11-06-tk-core-v0.9.md) |
 | core 0.10.0 (view pool) | [`specs/2026-11-07-tk-core-v0.10-design.md`](specs/2026-11-07-tk-core-v0.10-design.md) | [`plans/2026-11-07-tk-core-v0.10.md`](plans/2026-11-07-tk-core-v0.10.md) |
+| iap 0.1.3 (a product's items applied once) | — (plan is the design record) | [`plans/2026-12-10-tk-iap-v0.1.3.md`](plans/2026-12-10-tk-iap-v0.1.3.md) |
 
 ## Dependency versions
 

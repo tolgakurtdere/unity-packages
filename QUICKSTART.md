@@ -137,7 +137,7 @@ don't need.
 **Install** (pinned):
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.iap#com.tk.iap/0.1.2
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.iap#com.tk.iap/0.1.3
 ```
 
 **Setup:** create a catalog — **Assets → Create → TK → IAP Catalog** — and fill in entries
@@ -477,7 +477,7 @@ the one you need) — there's no cross-package hard dependency.
 
 Be clear-eyed about what has and hasn't run:
 
-- **Unit-tested pure logic:** 621 EditMode tests across the packages (policy, state machines, catalogs,
+- **Unit-tested pure logic:** 636 EditMode tests across the packages (policy, state machines, catalogs,
   parsing, RTL, selection, wall-clock regeneration) run green in the dev harness.
 - **Never run on a device / store / configured project:** the IAP store flow, real MAX ad delivery,
   device notifications, device haptic feedback, all `Samples~`, and Unity Localization's runtime events are **review-verified

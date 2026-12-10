@@ -5,6 +5,28 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.3] - 2026-12-10
+
+Fixes a double grant found by the code review of 2026-12-09. Plan:
+`docs/plans/2026-12-10-tk-iap-v0.1.3.md`.
+
+### Fixed
+
+- **A product with several items is applied once.** The handlers ran in order, and the first item
+  with no handler or with a handler that threw stopped the application: the items before it were
+  already granted, the purchase stayed unconfirmed, and the store's re-delivery granted them again,
+  on every launch while a handler stayed missing. Now every item type's handler is checked before
+  any runs, so a missing handler grants nothing, and the ledger records how many items an
+  unfinished application has applied (under the transaction id for a consumable, under the catalog
+  id for a non-consumable, so its purchase resumes even when it comes back through a restore), and
+  a re-delivery resumes after them. The record is cleared when the application completes and at most
+  100 are kept. A record larger than the product's item list (its items changed in an update) is
+  logged and every item applied, since granting again beats never granting.
+- **An owned non-consumable bought again is confirmed without being applied again.** A product
+  restored through history and then delivered as a pending purchase (a restore, then a purchase of
+  the same product) ran its item handlers a second time.
+- The README's install pin pointed at 0.1.1.
+
 ## [0.1.2] - 2026-07-24
 
 Consumer-feedback patch from the first real game integration (game-shikaku): the integration itself

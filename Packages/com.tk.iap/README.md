@@ -31,7 +31,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.iap
 Pinned to a released version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.iap#com.tk.iap/0.1.1
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.iap#com.tk.iap/0.1.3
 ```
 
 To see this package's EditMode tests in your own project's Test Runner, add
@@ -66,7 +66,13 @@ unconfirmed — the store re-delivers it next session instead of silently losing
 
 The `AppliedPurchaseLedger` tracks which transactions/products were already applied, so
 re-delivered orders never double-grant. **Item handlers do not need to be idempotent** — the
-package guarantees a given transaction is only ever applied once.
+package guarantees a given transaction is only ever applied once, and a non-consumable once in all,
+even if it is bought again after a restore. For a product with several items, every item type's
+handler is checked before any runs, so a missing handler grants nothing; and if a handler throws,
+the items before it are recorded as applied and a re-delivery resumes after them, whether it comes
+back as a pending purchase or, for a non-consumable, through a restore. Two limits: a handler that
+throws after it has changed the game's state runs again, so throw before you grant; and a purchase
+with no transaction id (Unity IAP always gives one; a custom gateway might not) keeps no record.
 
 ## Entitlements
 
