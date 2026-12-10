@@ -5,6 +5,38 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-12-10
+
+Four music defects found by the code review of 2026-12-09. No API change. Plan:
+`docs/plans/2026-12-10-tk-audio-v0.4.2.md`.
+
+### Fixed
+
+- **A stop during a crossfade stops both tracks.** `StopMusic` and `MusicEnabled = false` faded out
+  only the incoming track, so the outgoing one kept playing, looping, at whatever weight the
+  interrupted crossfade left it, while Music read Off. The stop now fades every playing slot from
+  its own weight and releases them all.
+- **A track started while music is paused stays paused** until the pause lifts. It played anyway
+  under an ad's mute: at full volume with crossfade 0, silently and advancing with a crossfade.
+- **The end of a non-looping track is no longer missed.** A clip that ends between two frames reads
+  time 0, so the 20 ms end window could be stepped over and the state stuck, with later requests for
+  that key ignored. A source that played and now stands stopped at time 0 counts as ended too. A
+  pause keeps the position and is never taken for an end: the package's own, the engine's on a focus
+  loss, or `AudioListener.pause`.
+- **A clip requested again while it fades out plays.** `PlayMusic(AudioClip)` of the clip a stop was
+  fading out counted as already playing, so music turned off and on again within the fade stayed
+  silent with Music on. This one predates the review; its own review found it.
+- **An addressable track requested again while its last load is alive plays.** Loads went through
+  `AssetReference.LoadAssetAsync`, which allows one live handle per reference: the second request
+  threw, and the old track kept playing. Each load now has a handle of its own
+  (`Addressables.LoadAssetAsync` by runtime key), for `PlayMusic` and `PreloadAsync` alike. Checked
+  by reading: the harness has no addressable content.
+
+### Added
+
+- A PlayMode test assembly, `TK.Audio.PlayModeTests`, for behaviour that needs real frames and
+  playback (fades over time, a clip that ends between two frames).
+
 ## [0.4.1] - 2026-07-26
 
 Packaging correction — no runtime or API change. The `com.tk.core` prerequisite was documented in

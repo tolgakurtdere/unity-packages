@@ -30,7 +30,7 @@ is the planned per-package feature list.
 - **Pinning:** append `#com.tk.<pkg>/<version>` to the git URL (e.g. `…?path=Packages/com.tk.core#com.tk.core/0.10.0`).
 - **Running a package's tests in your project:** add its name to `"testables"` in
   `Packages/manifest.json`, e.g. `"testables": ["com.tk.core", "com.tk.iap"]`, then open
-  `Window → General → Test Runner` (EditMode).
+  `Window → General → Test Runner` (EditMode; `com.tk.audio` also has PlayMode tests).
 
 ---
 
@@ -360,7 +360,7 @@ elsewhere.
 **Install** (pinned):
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.audio#com.tk.audio/0.4.1
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.audio#com.tk.audio/0.4.2
 ```
 
 **Setup:** create a catalog — **Assets → Create → TK → Audio Catalog** — and add entries (key, channel,
@@ -477,8 +477,9 @@ the one you need) — there's no cross-package hard dependency.
 
 Be clear-eyed about what has and hasn't run:
 
-- **Unit-tested pure logic:** 636 EditMode tests across the packages (policy, state machines, catalogs,
-  parsing, RTL, selection, wall-clock regeneration) run green in the dev harness.
+- **Unit-tested pure logic:** 643 EditMode tests across the packages (policy, state machines, catalogs,
+  parsing, RTL, selection, wall-clock regeneration), and 8 PlayMode tests of music playback, run green
+  in the dev harness.
 - **Never run on a device / store / configured project:** the IAP store flow, real MAX ad delivery,
   device notifications, device haptic feedback, all `Samples~`, and Unity Localization's runtime events are **review-verified
   only** — never compiled/exercised in the harness. Your **first integration is their first real run**;
