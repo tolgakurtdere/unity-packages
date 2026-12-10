@@ -1,18 +1,25 @@
 // TKToolbar — Unity 6.3 LTS official MainToolbar API
 // Adds Time Scale slider, Reset button, and scene-switch buttons to the main editor toolbar.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEditor.Toolbars;
 using UnityEngine;
+
+[assembly: InternalsVisibleTo("TK.Toolbar.Editor.Tests")]
 
 namespace TK.Toolbar.Editor
 {
     public static class EditorToolbar
     {
         internal const string k_ElementPath = "TK Toolbar/TimeTweaker";
+
+        /// <summary>Finds the settings asset. A test seam: tests point it at their own settings.</summary>
+        internal static Func<ToolbarSettings> SettingsLoader = FindSettings;
 
         // ──────────────────────────────────────────────
         // Main toolbar element entry point
@@ -30,8 +37,9 @@ namespace TK.Toolbar.Editor
             yield return new MainToolbarLabel(
                 new MainToolbarContent(ToolbarText.SliderLabel, "Current Time Scale"));
 
-            // 2) Slider
-            float currentValue = settings ? settings.lastKnownTimeScale : def;
+            // 2) Slider — shows the real Time.timeScale (native editor state: it survives domain reloads, such as
+            // entering Play mode). Nothing is kept in the settings asset: a drag is not a change to it.
+            float currentValue = Time.timeScale;
             yield return new MainToolbarSlider(
                 new MainToolbarContent("Time Scale", "Drag to change Time Scale"),
                 Mathf.Clamp(currentValue, min, max),
@@ -72,30 +80,18 @@ namespace TK.Toolbar.Editor
         private static void OnSliderValueChanged(float newValue)
         {
             Time.timeScale = newValue;
-
-            var settings = LoadSettings();
-            if (settings)
-            {
-                settings.lastKnownTimeScale = newValue;
-                EditorUtility.SetDirty(settings);
-            }
-
             MainToolbar.Refresh(k_ElementPath);
         }
 
-        private static void OnResetClicked()
+        private static void OnResetClicked() => ResetTimeScale();
+
+        /// <summary>Sets Time.timeScale and the slider back to the configured default.</summary>
+        internal static void ResetTimeScale()
         {
             var settings = LoadSettings();
             float def = settings ? settings.defaultTimeScale : 1f;
 
             Time.timeScale = def;
-
-            if (settings)
-            {
-                settings.lastKnownTimeScale = def;
-                EditorUtility.SetDirty(settings);
-            }
-
             MainToolbar.Refresh(k_ElementPath);
         }
 
@@ -123,7 +119,9 @@ namespace TK.Toolbar.Editor
         // Helpers
         // ──────────────────────────────────────────────
 
-        internal static ToolbarSettings LoadSettings()
+        internal static ToolbarSettings LoadSettings() => SettingsLoader();
+
+        private static ToolbarSettings FindSettings()
         {
             return AssetDatabase.FindAssets("t:ToolbarSettings")
                 .Select(guid => AssetDatabase.LoadAssetAtPath<ToolbarSettings>(AssetDatabase.GUIDToAssetPath(guid)))
@@ -143,23 +141,12 @@ namespace TK.Toolbar.Editor
             EditorApplication.playModeStateChanged += OnPlayModeChanged;
         }
 
+        // Restores the default without touching any asset: it used to dirty the settings asset and call the
+        // project-wide AssetDatabase.SaveAssets(), which wrote every unsaved asset on each Play exit.
         private static void OnPlayModeChanged(PlayModeStateChange state)
         {
             if (state != PlayModeStateChange.EnteredEditMode) return;
-
-            var settings = EditorToolbar.LoadSettings();
-
-            float def = settings ? settings.defaultTimeScale : 1f;
-            Time.timeScale = def;
-
-            if (settings)
-            {
-                settings.lastKnownTimeScale = def;
-                EditorUtility.SetDirty(settings);
-                AssetDatabase.SaveAssets();
-            }
-
-            MainToolbar.Refresh(EditorToolbar.k_ElementPath);
+            EditorToolbar.ResetTimeScale();
         }
     }
 }

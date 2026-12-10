@@ -17,6 +17,8 @@ namespace TK.Toolbar.Editor
         public float maxTimeScale = 2f;
         public float defaultTimeScale = 1f;
 
+        // No longer written or read since 0.1.1: the slider shows the real Time.timeScale, and nothing is kept in
+        // this shared asset. Kept so existing assets and scripts that name it keep compiling.
         [HideInInspector] public float lastKnownTimeScale = 1f;
 
         [Header("Scene Buttons")]
