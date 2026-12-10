@@ -80,6 +80,7 @@ Backlog derived from the g-brain MasterAudio usage teardown (`PlaySoundAndForget
 - **Ducking presets** — auto-duck music under SFX/voice (today `FadeChannelVolume` is the manual primitive).
 - **AudioMixer integration** — route channels through an `AudioMixer` for effects/snapshots.
 - **Named categories** — free-form channels beyond Music/Sfx (Voice, UI, Ambient…).
+- **Idempotent `SetMuted(owner, bool)`** (code review of 2026-12-09, finding 10) — `PushMute`/`PopMute` are ref-counted and an unbalanced pop throws, by design (documented and tested); `com.tk.ads` keeps them balanced. A game that wires the mute to another SDK's true/false callback, which may repeat a value, needs its own bool guard today. **Trigger:** a second game writing that guard.
 - **Excluded (game-specific):** 3D positional one-shots — the package is 2D-mobile-scoped.
 
 **Assessment:** feature-complete for casual consumers (game-shikaku uses it fully). The first three deferred items are exactly the reference project's *large-content* infrastructure (per-level sets, streamed SFX, weighted variations) — deliberately left until a g-brain-style consumer pulls them.
@@ -90,6 +91,12 @@ Backlog derived from the g-brain MasterAudio usage teardown (`PlaySoundAndForget
 **Deferred (trigger-gated):**
 - **Custom vibration patterns** — arbitrary duration/amplitude arrays beyond the fixed Impact/Notification taxonomy. Trigger: a game wanting bespoke patterns (e.g. rhythm).
 - **Continuous / scripted haptics** — sustained or Core-Haptics-style (iOS AHAP) patterns. Trigger: a game needing richer haptic design.
+
+### com.tk.notification
+**Deferred (trigger-gated), from the code review of 2026-12-09; ship together as one minor version:**
+- **Notification id on `NotificationResponse`** (finding 17) — the response carries only `ChannelId` and `Data`. Android returns the activity's current intent, so a read on resume or after a relaunch from recents reports the same tap again, and without an id the game cannot tell a repeat from a new tap (notification opens over-counted in analytics). Workaround today: a unique token in `Data`.
+- **`ShowInForeground` option** (finding 18) — `true` on both platforms today (set on iOS, Android's default). A same-day reminder scheduled at launch (energy full, a gift at 19:00) shows a system banner while the player is still in the game. Default stays `true`; if it goes on `NotificationRequest`, the quiet-hours shift (`ApplyQuietHours`) must copy it.
+- **Trigger:** a game adding same-day reminders or notification-open analytics.
 
 ### com.tk.energy
 - **Per-second countdown ticker helper (trigger-gated)** — a ref-counted "tick while UI is visible" helper, the reusable form of the loop each consumer writes around `TimeUntilNextUnit`. Promote once a second consumer has written it (same discipline that produced the core 0.3.0 tab bar).
