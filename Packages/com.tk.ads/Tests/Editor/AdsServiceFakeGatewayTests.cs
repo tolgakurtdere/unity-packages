@@ -70,6 +70,23 @@ namespace TK.Ads.Tests
         }
 
         [Test]
+        public async Task AnInterstitialGateThatOpensLater_OnAGatewayThatFillsAtOnce_ShowsOnTheSameRequest()
+        {
+            // With MAX the request that starts the late load returns false; a gateway that fills
+            // synchronously shows the ad in the same call. Pins the documented difference.
+            var gateway = new FakeAdsGateway();
+            var canLoad = false;
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions { ShouldLoadInterstitial = () => canLoad });
+            await svc.InitializeAsync();
+            Assert.IsFalse(svc.IsInterstitialReady, "sanity: skipped at init");
+
+            canLoad = true;
+            var shown = await svc.ShowInterstitialAsync("p");
+
+            Assert.IsTrue(shown);
+        }
+
+        [Test]
         public async Task Rewarded_FullCycle_AutoResolvingGateway_ReturnsRewarded_MuteBalanced()
         {
             var gateway = new FakeAdsGateway();

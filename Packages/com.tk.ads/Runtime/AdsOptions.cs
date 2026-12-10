@@ -14,8 +14,23 @@ namespace TK.Ads
         public IAdRevenueReporter RevenueReporter;
         public IAdsPacingResolver PacingResolver;
 
+        /// <summary>
+        /// Read live. Checked at init, and by ShowBanner() when there is no banner (never created, or
+        /// destroyed): a banner the gate kept from init is created by the first ShowBanner() after it
+        /// opens. Closing it does not remove a banner that exists; use HideBanner() or DestroyBanner().
+        /// </summary>
         public Func<bool> ShouldLoadBanner;
+        /// <summary>
+        /// Read live. Checked by ShowBanner() and when the banner loads: a banner that loads while the
+        /// gate is closed stays hidden, and the first ShowBanner() after it opens shows it.
+        /// </summary>
         public Func<bool> ShouldShowBanner;
+        /// <summary>
+        /// Read live. Checked at init, on every ShowInterstitialAsync() and before a failed load's retry.
+        /// A load the gate kept back is started by the first show request after it opens. With MAX that
+        /// request returns false while the ad loads, and a later one can show it; a gateway that fills
+        /// at once, such as FakeAdsGateway in auto mode, shows it in the same call.
+        /// </summary>
         public Func<bool> ShouldLoadInterstitial;
         public Func<bool> ShouldShowInterstitial;
 

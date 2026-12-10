@@ -146,6 +146,317 @@ namespace TK.Ads.Tests
             CollectionAssert.AreEqual(new[] { "r_unit" }, gateway.LoadRewardedCalls, "rewarded must never be policy-gated");
         }
 
+        // ── A load gate that opens during the session (0.2.1) ──
+
+        [Test]
+        public async Task AnInterstitialGateThatOpensLater_StartsTheLoadOnTheNextShowRequest()
+        {
+            var gateway = new RecordingAdsGateway();
+            var canLoad = false; // e.g. level >= 5
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions { ShouldLoadInterstitial = () => canLoad });
+            svc.InitializeAsync().Wait();
+            Assert.AreEqual(0, gateway.LoadInterstitialCalls.Count, "sanity: skipped at init");
+
+            canLoad = true;
+            var shown = await svc.ShowInterstitialAsync();
+
+            Assert.IsFalse(shown, "nothing is ready yet");
+            CollectionAssert.AreEqual(new[] { "i_unit" }, gateway.LoadInterstitialCalls, "the request starts the load the init skipped");
+        }
+
+        [Test]
+        public async Task AnInterstitialLoadInFlight_IsNotStartedAgain()
+        {
+            var gateway = new RecordingAdsGateway();
+            var svc = NewService(MakeSettings(), gateway, new FakeClock());
+            svc.InitializeAsync().Wait();
+
+            await svc.ShowInterstitialAsync();
+            await svc.ShowInterstitialAsync();
+
+            Assert.AreEqual(1, gateway.LoadInterstitialCalls.Count, "the init's load is still on its way");
+        }
+
+        [Test]
+        public async Task AnInterstitialLoadWaitingToRetry_IsNotStartedEarly()
+        {
+            var gateway = new RecordingAdsGateway();
+            var options = new AdsOptions();
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), options);
+            options.RetryDelayScale = 1000f; // the retry waits for the rest of the test
+            svc.InitializeAsync().Wait();
+            gateway.DeliverInterstitialLoadFailed("no fill");
+
+            await svc.ShowInterstitialAsync();
+
+            Assert.AreEqual(1, gateway.LoadInterstitialCalls.Count, "a show request must not skip the retry's back-off");
+            svc.Teardown(); // the pending retry wakes to a torn-down service and does nothing
+        }
+
+        [Test]
+        public async Task ALoadFailureTheServiceDidNotStart_WaitsOutItsBackOff()
+        {
+            var gateway = new RecordingAdsGateway();
+            var options = new AdsOptions();
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), options);
+            options.RetryDelayScale = 1000f;
+            svc.InitializeAsync().Wait();
+            gateway.DeliverInterstitialLoaded();
+            gateway.DeliverInterstitialLoadFailed("no fill"); // e.g. the SDK's own reload of an expired ad
+
+            await svc.ShowInterstitialAsync();
+
+            Assert.AreEqual(1, gateway.LoadInterstitialCalls.Count, "the back-off's retry is the load on its way");
+            svc.Teardown();
+        }
+
+        [Test]
+        public async Task AShowRequest_WithTheLoadGateClosed_StartsNoLoad()
+        {
+            var gateway = new RecordingAdsGateway();
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions { ShouldLoadInterstitial = () => false });
+            svc.InitializeAsync().Wait();
+
+            await svc.ShowInterstitialAsync();
+
+            Assert.AreEqual(0, gateway.LoadInterstitialCalls.Count);
+        }
+
+        [Test]
+        public async Task AShowRequest_WithTheShowGateClosed_StartsNoLoad()
+        {
+            var gateway = new RecordingAdsGateway();
+            var canLoad = false;
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions
+            {
+                ShouldLoadInterstitial = () => canLoad,
+                ShouldShowInterstitial = () => false, // e.g. remove-ads bought
+            });
+            svc.InitializeAsync().Wait();
+            canLoad = true;
+
+            await svc.ShowInterstitialAsync();
+
+            Assert.AreEqual(0, gateway.LoadInterstitialCalls.Count);
+        }
+
+        [Test]
+        public async Task AShowRequest_WithNoInterstitialUnit_StartsNoLoad()
+        {
+            var gateway = new RecordingAdsGateway();
+            var svc = NewService(MakeSettings(interstitialId: ""), gateway, new FakeClock());
+            svc.InitializeAsync().Wait();
+
+            var shown = await svc.ShowInterstitialAsync();
+
+            Assert.IsFalse(shown);
+            Assert.AreEqual(0, gateway.LoadInterstitialCalls.Count);
+        }
+
+        [Test]
+        public void APacedOutShowRequest_StillStartsTheLoad()
+        {
+            var gateway = new RecordingAdsGateway { InterstitialReady = true };
+            var svc = NewService(MakeSettings(), gateway, new FakeClock()); // 60 s between interstitials
+            svc.InitializeAsync().Wait();
+            svc.ShowInterstitialAsync();
+            gateway.InterstitialReady = false;
+            gateway.DeliverInterstitialHidden();   // closed: the pacer now holds the next one; a reload starts
+            gateway.DeliverInterstitialLoaded();   // loaded, then gone before a show (expired)
+            Assert.AreEqual(2, gateway.LoadInterstitialCalls.Count, "sanity: the init's load and the reload");
+
+            var shown = svc.ShowInterstitialAsync();
+
+            Assert.IsFalse(shown.Result, "paced out");
+            Assert.AreEqual(3, gateway.LoadInterstitialCalls.Count, "the load starts during the wait, ready for when it ends");
+        }
+
+        [Test]
+        public void AShowRequestFromTheClosedHandler_StartsNoSecondLoad()
+        {
+            var gateway = new RecordingAdsGateway { InterstitialReady = true };
+            var svc = NewService(MakeSettings(), gateway, new FakeClock());
+            svc.InitializeAsync().Wait();
+            gateway.DeliverInterstitialLoaded();
+            svc.InterstitialClosed += () => svc.ShowInterstitialAsync();
+            svc.ShowInterstitialAsync();
+            gateway.InterstitialReady = false; // the shown ad is used up
+
+            gateway.DeliverInterstitialHidden();
+
+            Assert.AreEqual(2, gateway.LoadInterstitialCalls.Count, "the init's load and one reload");
+        }
+
+        [Test]
+        public async Task ARetryDroppedByAClosedGate_IsStartedOnceTheGateOpens()
+        {
+            var gateway = new RecordingAdsGateway();
+            var canLoad = true;
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions { ShouldLoadInterstitial = () => canLoad });
+            svc.InitializeAsync().Wait();
+            canLoad = false;
+            gateway.DeliverInterstitialLoadFailed("no fill");
+            await PollUntil(() => false, maxYields: 5); // the retry runs, finds the gate closed, and drops
+            Assert.AreEqual(1, gateway.LoadInterstitialCalls.Count, "sanity: the retry was dropped");
+
+            canLoad = true;
+            await svc.ShowInterstitialAsync();
+
+            Assert.AreEqual(2, gateway.LoadInterstitialCalls.Count);
+        }
+
+        [Test]
+        public void ALoadedInterstitial_IsShownWithoutAnotherLoad()
+        {
+            var gateway = new RecordingAdsGateway { InterstitialReady = true };
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions());
+            svc.InitializeAsync().Wait();
+            gateway.DeliverInterstitialLoaded();
+
+            var showing = svc.ShowInterstitialAsync();
+
+            Assert.AreEqual(1, gateway.ShowInterstitialPlacements.Count, "sanity: it is shown");
+            Assert.AreEqual(1, gateway.LoadInterstitialCalls.Count, "a ready ad needs no load");
+            gateway.DeliverInterstitialHidden();
+            Assert.IsTrue(showing.IsCompleted);
+        }
+
+        [Test]
+        public async Task ALoadedAdThatIsGoneUnshown_IsLoadedAgainOnTheNextShowRequest()
+        {
+            var gateway = new RecordingAdsGateway();
+            var svc = NewService(MakeSettings(), gateway, new FakeClock());
+            svc.InitializeAsync().Wait();
+            gateway.DeliverInterstitialLoaded(); // loaded, then gone before a show (expired): not ready
+
+            await svc.ShowInterstitialAsync();
+
+            Assert.AreEqual(2, gateway.LoadInterstitialCalls.Count);
+        }
+
+        [Test]
+        public void ABannerGateThatOpensLater_CreatesTheBannerOnShowBanner()
+        {
+            var gateway = new RecordingAdsGateway();
+            var canLoad = false;
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions { ShouldLoadBanner = () => canLoad });
+            svc.InitializeAsync().Wait();
+            Assert.AreEqual(0, gateway.CreateBannerCalls, "sanity: skipped at init");
+
+            canLoad = true;
+            svc.ShowBanner();
+            svc.ShowBanner();
+
+            Assert.AreEqual(1, gateway.CreateBannerCalls, "created once, on the first request");
+            gateway.DeliverBannerLoaded();
+            Assert.AreEqual(1, gateway.ShowBannerCalls, "and shown when it loads");
+        }
+
+        [Test]
+        public void ShowBanner_WithTheLoadGateClosed_CreatesNothing()
+        {
+            var gateway = new RecordingAdsGateway();
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions { ShouldLoadBanner = () => false });
+            svc.InitializeAsync().Wait();
+
+            svc.ShowBanner();
+
+            Assert.AreEqual(0, gateway.CreateBannerCalls);
+        }
+
+        [Test]
+        public void ABannerLoadedWhileTheShowGateIsClosed_IsShownOnceItOpens()
+        {
+            var gateway = new RecordingAdsGateway();
+            var canShow = false; // e.g. level >= 5
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions { ShouldShowBanner = () => canShow });
+            svc.InitializeAsync().Wait();
+            gateway.DeliverBannerLoaded(); // MAX stops refreshing a banner that is not shown: no second load comes
+            Assert.AreEqual(0, gateway.ShowBannerCalls, "sanity: the gate holds it");
+
+            canShow = true;
+            svc.ShowBanner();
+
+            Assert.AreEqual(1, gateway.ShowBannerCalls);
+            Assert.IsTrue(svc.IsBannerVisible);
+        }
+
+        [Test]
+        public void ABannerRequestedThenGatedBeforeItLoads_IsShownOnceTheGateOpens()
+        {
+            var gateway = new RecordingAdsGateway();
+            var canShow = true;
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions { ShouldShowBanner = () => canShow });
+            svc.InitializeAsync().Wait();
+            svc.ShowBanner();
+            canShow = false;
+            gateway.DeliverBannerLoaded();
+            Assert.AreEqual(0, gateway.ShowBannerCalls, "sanity: the gate holds it");
+            Assert.IsFalse(svc.IsBannerVisible, "a held banner does not read visible");
+
+            canShow = true;
+            svc.ShowBanner();
+            svc.ShowBanner();
+
+            Assert.AreEqual(1, gateway.ShowBannerCalls, "shown once");
+            Assert.IsTrue(svc.IsBannerVisible);
+        }
+
+        [Test]
+        public void AHeldBannerThatIsDestroyed_IsNotShown()
+        {
+            var gateway = new RecordingAdsGateway();
+            var canShow = false;
+            var canLoad = true;
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions
+            {
+                ShouldShowBanner = () => canShow,
+                ShouldLoadBanner = () => canLoad,
+            });
+            svc.InitializeAsync().Wait();
+            gateway.DeliverBannerLoaded(); // held by the show gate
+            svc.DestroyBanner();
+            canLoad = false;
+            canShow = true;
+
+            svc.ShowBanner();
+
+            Assert.AreEqual(0, gateway.ShowBannerCalls, "the held banner was destroyed");
+            Assert.IsFalse(svc.IsBannerVisible);
+        }
+
+        [Test]
+        public void ALateLoadOfADestroyedBanner_IsNotShown()
+        {
+            var gateway = new RecordingAdsGateway();
+            var canLoad = true;
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions { ShouldLoadBanner = () => canLoad });
+            svc.InitializeAsync().Wait();
+            svc.DestroyBanner();
+            canLoad = false;
+            gateway.DeliverBannerLoaded(); // the destroyed banner's load, arriving late
+
+            svc.ShowBanner();
+
+            Assert.AreEqual(0, gateway.ShowBannerCalls, "there is no banner to show");
+            Assert.IsFalse(svc.IsBannerVisible);
+        }
+
+        [Test]
+        public void ShowBanner_AfterADestroy_WithTheLoadGateClosed_CreatesNothing()
+        {
+            var gateway = new RecordingAdsGateway();
+            var canLoad = true;
+            var svc = NewService(MakeSettings(), gateway, new FakeClock(), new AdsOptions { ShouldLoadBanner = () => canLoad });
+            svc.InitializeAsync().Wait();
+            svc.DestroyBanner();
+            canLoad = false; // e.g. remove-ads bought
+
+            svc.ShowBanner();
+
+            Assert.AreEqual(1, gateway.CreateBannerCalls, "only the init's banner");
+        }
+
         [Test]
         public void EmptyAdUnit_SkipsFormat()
         {

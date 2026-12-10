@@ -47,6 +47,11 @@ namespace TK.Ads
         private TaskCompletionSource<RewardedResult> _rewardedTcs;
         private bool _destroyed;
         private bool _bannerDestroyed;
+        private bool _bannerCreated;
+        // The banner loaded while ShouldShowBanner was closed; the next ShowBanner() shows it.
+        private bool _bannerLoadedWhileGated;
+        // An interstitial load is requested and has not yet loaded, or failed and waits to retry.
+        private bool _interstitialLoading;
 
         public AdsService(AdsSettings settings, AdsOptions options = null)
         {
@@ -111,10 +116,10 @@ namespace TK.Ads
             Initialized?.Invoke();
 
             if (Allowed(_options.ShouldLoadBanner) && !string.IsNullOrEmpty(_settings.BannerAdUnitId))
-                _gateway.CreateBanner(_settings.BannerAdUnitId, _settings.bannerPosition, _settings.bannerBackgroundColor);
+                CreateBanner();
 
-            if (Allowed(_options.ShouldLoadInterstitial) && !string.IsNullOrEmpty(_settings.InterstitialAdUnitId))
-                _gateway.LoadInterstitial(_settings.InterstitialAdUnitId);
+            if (Allowed(_options.ShouldLoadInterstitial))
+                ReloadInterstitial();
 
             if (!string.IsNullOrEmpty(_settings.RewardedAdUnitId))
                 _gateway.LoadRewarded(_settings.RewardedAdUnitId); // never policy-gated
@@ -140,20 +145,28 @@ namespace TK.Ads
             if (State != AdsInitState.Initialized) return;
             if (!Allowed(_options.ShouldShowBanner)) return;
 
-            // Reversible destroy: a prior DestroyBanner() freed the banner, so re-create it and let
-            // OnBannerLoaded auto-show it (intent-based, same as first-time show). Fires ONLY when a
-            // genuine prior destroy happened — never on an ordinary repeat ShowBanner (guards the
-            // double-create-without-destroy hazard).
-            if (_bannerDestroyed && !string.IsNullOrEmpty(_settings.BannerAdUnitId))
+            // No banner to show: a prior DestroyBanner() freed it, or ShouldLoadBanner was false at init
+            // and has opened since. Create it, if the load gate allows, and let OnBannerLoaded auto-show
+            // it (intent-based, same as first-time show). Never on an ordinary repeat ShowBanner (guards
+            // the double-create-without-destroy hazard).
+            if ((_bannerDestroyed || !_bannerCreated) && !string.IsNullOrEmpty(_settings.BannerAdUnitId)
+                && Allowed(_options.ShouldLoadBanner))
             {
-                _bannerDestroyed = false;
-                _bannerRetry.OnSucceeded();
                 _bannerIntent.RequestShow();
-                _gateway.CreateBanner(_settings.BannerAdUnitId, _settings.bannerPosition, _settings.bannerBackgroundColor);
+                CreateBanner();
                 return; // nothing is loaded yet; the auto-show happens in OnBannerLoaded
             }
 
-            if (_bannerIntent.RequestShow())
+            // A banner that loaded while the show gate was closed is recorded as loaded only now: MAX
+            // stops refreshing a banner that is not shown, so no later load would bring it in.
+            var showNow = false;
+            if (_bannerLoadedWhileGated)
+            {
+                _bannerLoadedWhileGated = false;
+                showNow = _bannerIntent.OnLoaded(); // true when a show was requested before the gate closed
+            }
+
+            if (_bannerIntent.RequestShow() || showNow)
                 _gateway.ShowBanner();
         }
 
@@ -166,15 +179,30 @@ namespace TK.Ads
         public void DestroyBanner()
         {
             _bannerIntent.Reset();
+            _bannerLoadedWhileGated = false;
             _bannerRetry.OnSucceeded(); // counter bookkeeping; actual retry cancelation is the _bannerDestroyed check below
             _bannerDestroyed = true;    // pending OnBannerLoadFailed retry loops check this and bail
             if (State == AdsInitState.Initialized) _gateway.DestroyBanner();
         }
 
+        private void CreateBanner()
+        {
+            _bannerCreated = true;
+            _bannerDestroyed = false;
+            _bannerRetry.OnSucceeded();
+            _gateway.CreateBanner(_settings.BannerAdUnitId, _settings.bannerPosition, _settings.bannerBackgroundColor);
+        }
+
         private void OnBannerLoaded()
         {
+            if (_bannerDestroyed) return; // a late load of a destroyed banner: there is nothing to show
             _bannerRetry.OnSucceeded();
-            if (!Allowed(_options.ShouldShowBanner)) return;
+            if (!Allowed(_options.ShouldShowBanner))
+            {
+                if (!_bannerIntent.IsLoaded) _bannerLoadedWhileGated = true;
+                return;
+            }
+            _bannerLoadedWhileGated = false;
 
             if (_bannerIntent.OnLoaded())
                 _gateway.ShowBanner();
@@ -197,6 +225,11 @@ namespace TK.Ads
             if (State != AdsInitState.Initialized) return Task.FromResult(false);
             if (_fullscreenAdInProgress) return Task.FromResult(false);
             if (!Allowed(_options.ShouldLoadInterstitial) || !Allowed(_options.ShouldShowInterstitial)) return Task.FromResult(false);
+
+            // The load gate may have opened since init, or closed on a failed load's retry: with nothing
+            // ready and nothing on its way, start the load now, for this request or the next.
+            if (!_gateway.IsInterstitialReady && !_interstitialLoading) ReloadInterstitial();
+
             if (!_pacer.CanShow()) return Task.FromResult(false);
             if (!_gateway.IsInterstitialReady) return Task.FromResult(false);
 
@@ -216,8 +249,8 @@ namespace TK.Ads
         {
             _pacer.NotifyInterstitialClosed();
             FinishFullscreen();
+            ReloadInterstitial(); // before the event, so a show request from a handler finds it on its way
             InterstitialClosed?.Invoke();
-            ReloadInterstitial();
             // Complete last, after clearing the field: TCS continuations run synchronously, and a
             // continuation that re-enters ShowInterstitialAsync installs a fresh TCS — nulling after
             // the completion would clobber that fresh TCS and hang its task.
@@ -236,20 +269,29 @@ namespace TK.Ads
             tcs?.TrySetResult(false);
         }
 
-        private void OnInterstitialLoaded() => _interstitialRetry.OnSucceeded();
+        private void OnInterstitialLoaded()
+        {
+            _interstitialLoading = false;
+            _interstitialRetry.OnSucceeded();
+        }
 
+        // The load stays "on its way" through the retry's back-off, so a show request does not skip it,
+        // including a failed load the service did not start (e.g. the SDK's own reload of an expired ad).
         private async void OnInterstitialLoadFailed(string message)
         {
+            _interstitialLoading = true;
             var delay = _interstitialRetry.OnFailed();
             await DelayScaled(delay);
             if (_destroyed || State != AdsInitState.Initialized) return;
             if (Allowed(_options.ShouldLoadInterstitial)) ReloadInterstitial();
+            else _interstitialLoading = false; // dropped: the next show request starts it again
         }
 
         private void ReloadInterstitial()
         {
-            if (!string.IsNullOrEmpty(_settings.InterstitialAdUnitId))
-                _gateway.LoadInterstitial(_settings.InterstitialAdUnitId);
+            if (string.IsNullOrEmpty(_settings.InterstitialAdUnitId)) return;
+            _interstitialLoading = true;
+            _gateway.LoadInterstitial(_settings.InterstitialAdUnitId);
         }
 
         // ── Rewarded (never policy-gated) ──
