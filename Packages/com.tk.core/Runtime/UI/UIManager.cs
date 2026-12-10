@@ -366,19 +366,25 @@ namespace TK.Core.UI
         }
 
         /// <summary>
-        /// Central method to close a popup. Handles stack removal and queue progression.
+        /// Central method to close a popup. The back stack and the popup queue follow from the
+        /// popup's own hide (see <see cref="OnPopupHidden"/>), so closing one any other way works too.
         /// </summary>
         public async Awaitable ClosePopup(PopupBase popup)
         {
-            // 1. Deactivate the popup
             await popup.SetActivationStateAsync(false);
+        }
 
-            // 2. Check if this was the active queue popup
-            if (_activeQueuePopup == popup)
-            {
-                _activeQueuePopup = null;
-                _ = TryShowNextQueuePopup();
-            }
+        /// <summary>
+        /// A popup finished hiding: if it was the queue's, the next queued popup shows now, once it
+        /// is fully closed. A hide that a later show overtook never reaches here, so a popup shown
+        /// again keeps its turn.
+        /// </summary>
+        internal void OnPopupHidden(PopupBase popup)
+        {
+            if (_activeQueuePopup != popup) return;
+
+            _activeQueuePopup = null;
+            _ = TryShowNextQueuePopup();
         }
 
         /// <summary>

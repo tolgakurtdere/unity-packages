@@ -142,6 +142,162 @@ namespace TK.Core.Tests
             Assert.AreEqual(2, svc.MaxUnlockedIndex, "MaxUnlockedIndex must not decrease on wrap-around.");
         }
 
+        // ── Where a looping game resumes (0.11.0) ─────────────────────
+
+        private LevelProgressService Reopen(int levelCount, LevelAdvancePolicy policy = null) =>
+            new(_saveSystem, levelCount, advancePolicy: policy);
+
+        [Test]
+        public void AfterAWrap_ANewSessionResumesWhereTheLoopIs()
+        {
+            var svc = Reopen(levelCount: 3);
+            svc.AdvanceToNextLevel();
+            svc.AdvanceToNextLevel(); // on the last level
+            svc.AdvanceToNextLevel(); // wrapped to 0
+            svc.AdvanceToNextLevel(); // on 1
+
+            Assert.AreEqual(1, Reopen(levelCount: 3).CurrentLevelIndex, "not the last level, where the frontier is");
+        }
+
+        [Test]
+        public void TheWrapItself_IsWhereTheNextSessionResumes()
+        {
+            var svc = Reopen(levelCount: 3);
+            svc.AdvanceToNextLevel();
+            svc.AdvanceToNextLevel();
+            svc.AdvanceToNextLevel(); // wrapped to 0
+
+            Assert.AreEqual(0, Reopen(levelCount: 3).CurrentLevelIndex);
+        }
+
+        [Test]
+        public void BeforeAnyWrap_ANewSessionResumesAtTheFrontier()
+        {
+            var svc = Reopen(levelCount: 5);
+            svc.AdvanceToNextLevel();
+            svc.AdvanceToNextLevel(); // frontier 2
+            svc.SetLevelIndex(0);     // replays an earlier level
+            svc.AdvanceToNextLevel(); // on 1
+
+            Assert.AreEqual(2, Reopen(levelCount: 5).CurrentLevelIndex, "a replay does not move where the game resumes");
+        }
+
+        [Test]
+        public void TheClampPolicy_AlwaysResumesAtTheFrontier()
+        {
+            var svc = Reopen(levelCount: 3, LevelAdvancePolicies.Clamp);
+            svc.AdvanceToNextLevel();
+            svc.AdvanceToNextLevel(); // on the last level
+            svc.AdvanceToNextLevel(); // stays there: an advance to the same index is no wrap
+            svc.SetLevelIndex(0);
+            svc.AdvanceToNextLevel(); // on 1
+
+            Assert.AreEqual(2, Reopen(levelCount: 3, LevelAdvancePolicies.Clamp).CurrentLevelIndex);
+        }
+
+        [Test]
+        public void ASavedLoopPosition_BeyondTheLevelCount_IsClamped()
+        {
+            var svc = Reopen(levelCount: 5);
+            for (var i = 0; i < 4; i++) svc.AdvanceToNextLevel();
+            svc.AdvanceToNextLevel(); // wrapped to 0
+            for (var i = 0; i < 4; i++) svc.AdvanceToNextLevel(); // on 4
+
+            Assert.AreEqual(2, Reopen(levelCount: 3).CurrentLevelIndex, "an update that removes levels must not resume past the end");
+        }
+
+        private LevelProgressService WrapThreeLevelsAndStopAtOne()
+        {
+            var svc = Reopen(levelCount: 3);
+            for (var i = 0; i < 4; i++) svc.AdvanceToNextLevel(); // 1, 2, wrap to 0, 1
+            return svc;
+        }
+
+        [Test]
+        public void AProgressResetByDeletingItsKey_DoesNotResumeTheOldLoop()
+        {
+            WrapThreeLevelsAndStopAtOne();
+
+            _saveSystem.Delete("level_progress"); // how a game reset its progress before ResetProgress
+
+            var svc = Reopen(levelCount: 3);
+            Assert.AreEqual(0, svc.MaxUnlockedIndex);
+            Assert.AreEqual(0, svc.CurrentLevelIndex, "a reset game starts at the first level");
+
+            svc.AdvanceToNextLevel();
+            svc.AdvanceToNextLevel(); // frontier 2, no wrap since the reset
+            svc.SetLevelIndex(0);
+            svc.AdvanceToNextLevel();
+            Assert.AreEqual(2, Reopen(levelCount: 3).CurrentLevelIndex, "the old loop left nothing behind");
+        }
+
+        [Test]
+        public void AResetByKey_WithTheLoopAtTheFirstLevel_StartsBeforeTheLoopAgain()
+        {
+            var old = Reopen(levelCount: 3);
+            for (var i = 0; i < 3; i++) old.AdvanceToNextLevel(); // 1, 2, wrap to 0
+            _saveSystem.Delete("level_progress");
+
+            var svc = Reopen(levelCount: 3);
+            svc.AdvanceToNextLevel();
+            svc.AdvanceToNextLevel();
+            svc.SetLevelIndex(0);
+            svc.AdvanceToNextLevel();
+
+            Assert.AreEqual(2, Reopen(levelCount: 3).CurrentLevelIndex, "a loop position with no frontier is a leftover too");
+        }
+
+        [Test]
+        public void ANegativeLoopPosition_IsDropped()
+        {
+            _saveSystem.Save("level_progress", 2);
+            _saveSystem.Save("level_progress.position", -1);
+
+            Assert.AreEqual(2, Reopen(levelCount: 3).CurrentLevelIndex);
+        }
+
+        [Test]
+        public void AFrontierWrittenBelowTheLoopPosition_ResumesAtTheFrontier()
+        {
+            WrapThreeLevelsAndStopAtOne();
+
+            _saveSystem.Save("level_progress", 0);
+
+            Assert.AreEqual(0, Reopen(levelCount: 3).CurrentLevelIndex, "a position past the frontier is a leftover");
+        }
+
+        [Test]
+        public void ResetProgress_StartsOverAndForgetsTheLoop()
+        {
+            var svc = WrapThreeLevelsAndStopAtOne();
+
+            svc.ResetProgress();
+
+            Assert.AreEqual(0, svc.MaxUnlockedIndex);
+            Assert.AreEqual(0, svc.CurrentLevelIndex);
+            Assert.IsFalse(_saveSystem.HasKey("level_progress"), "the frontier is gone from the save");
+            Assert.IsFalse(_saveSystem.HasKey("level_progress.position"), "and so is the loop position");
+
+            svc.AdvanceToNextLevel();
+            svc.AdvanceToNextLevel(); // frontier 2, no wrap since the reset
+            svc.SetLevelIndex(0);
+            svc.AdvanceToNextLevel();
+            Assert.AreEqual(2, Reopen(levelCount: 3).CurrentLevelIndex, "before a new wrap, the frontier again");
+        }
+
+        [Test]
+        public void TwoTracks_KeepTheirOwnLoopPositions()
+        {
+            var main = new LevelProgressService(_saveSystem, 2, "main");
+            var daily = new LevelProgressService(_saveSystem, 2, "daily");
+            main.AdvanceToNextLevel();
+            main.AdvanceToNextLevel(); // main wrapped to 0
+            daily.AdvanceToNextLevel(); // daily on its last level, no wrap
+
+            Assert.AreEqual(0, new LevelProgressService(_saveSystem, 2, "main").CurrentLevelIndex);
+            Assert.AreEqual(1, new LevelProgressService(_saveSystem, 2, "daily").CurrentLevelIndex);
+        }
+
         // ── Save key ─────────────────────────────────────────────────
 
         [Test]

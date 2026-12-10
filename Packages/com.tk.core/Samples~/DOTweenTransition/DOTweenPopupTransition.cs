@@ -19,7 +19,8 @@ namespace TK.Samples.DOTweenTransition
             if (ctx.Container) ctx.Container.localScale = Vector3.one * 0.8f;
             if (ctx.BackgroundDisabler) ctx.BackgroundDisabler.color = Color.clear;
 
-            var sequence = DOTween.Sequence();
+            // Unscaled time, so a pause screen that sets timeScale to 0 still sees its popup.
+            var sequence = DOTween.Sequence().SetUpdate(true);
             if (ctx.CanvasGroup) sequence.Join(ctx.CanvasGroup.DOFade(1f, ctx.Duration));
             if (ctx.Container) sequence.Join(ctx.Container.DOScale(Vector3.one, ctx.Duration).SetEase(Ease.OutBack));
             if (ctx.BackgroundDisabler) sequence.Join(ctx.BackgroundDisabler.DOColor(DimColor, ctx.Duration));
@@ -29,7 +30,7 @@ namespace TK.Samples.DOTweenTransition
         public async Awaitable PlayHideAsync(UITransitionContext ctx)
         {
             var duration = ctx.Duration * HideDurationFactor;
-            var sequence = DOTween.Sequence();
+            var sequence = DOTween.Sequence().SetUpdate(true);
             // DOFade/DOScale/DOColor tween from each target's CURRENT value, so no explicit
             // "from" state is needed here (unlike the dependency-free default, which has to
             // read+store the current values itself before it can lerp).

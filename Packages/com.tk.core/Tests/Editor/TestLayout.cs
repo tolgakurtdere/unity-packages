@@ -30,6 +30,46 @@ namespace TK.Core.Tests
             protected override Awaitable PlayHideAnimationAsync() => TestAwaitables.Completed();
         }
 
+        /// <summary>
+        /// A popup whose next show or hide animation waits until the test completes it (the source
+        /// is set beforehand); with none set, the animation is instant. Awake is invoked manually.
+        /// </summary>
+        internal sealed class ControlledPopup : PopupBase
+        {
+            public AwaitableCompletionSource NextDisplay;
+            public AwaitableCompletionSource NextHide;
+            public System.Action Entered;
+            public System.Action Exited;
+
+            public void InvokeAwake() => Awake();
+
+            /// <summary>Whether the built-in disabler is blocking clicks on the popup.</summary>
+            public bool InputBlocked => ForegroundDisabler && ForegroundDisabler.enabled;
+
+            protected override void OnUIEnter()
+            {
+                base.OnUIEnter();
+                Entered?.Invoke();
+            }
+
+            protected override void OnUIExit()
+            {
+                base.OnUIExit();
+                Exited?.Invoke();
+            }
+
+            protected override Awaitable PlayDisplayAnimationAsync() => Take(ref NextDisplay);
+            protected override Awaitable PlayHideAnimationAsync() => Take(ref NextHide);
+
+            private static Awaitable Take(ref AwaitableCompletionSource next)
+            {
+                if (next == null) return TestAwaitables.Completed();
+                var source = next;
+                next = null;
+                return source.Awaitable;
+            }
+        }
+
         /// <summary>The busy overlay (instant animations already); Awake is invoked manually.</summary>
         internal sealed class TestOverlay : TaskOverlayPopup
         {

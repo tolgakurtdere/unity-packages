@@ -1,0 +1,15 @@
+{
+  "name": "TK.Core.PlayModeTests",
+  "rootNamespace": "TK.Core.Tests",
+  "references": [
+    "TK.Core.UI",
+    "UnityEngine.UI",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "overrideReferences": true,
+  "precompiledReferences": ["nunit.framework.dll"],
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+  "autoReferenced": false
+}

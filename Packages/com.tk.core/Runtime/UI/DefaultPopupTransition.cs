@@ -3,7 +3,7 @@ using UnityEngine;
 namespace TK.Core.UI
 {
     /// <summary>
-    /// Dependency-free popup transition: fade + bouncy scale + background dim.
+    /// Dependency-free popup transition: fade + bouncy scale + background dim, on unscaled time.
     /// Matches the tween-based animation the prototypes shipped with.
     /// </summary>
     public sealed class DefaultPopupTransition : IUITransition
@@ -55,7 +55,7 @@ namespace TK.Core.UI
                 // The popup may be destroyed mid-animation (scene unload).
                 if (!ctx.Container && !ctx.CanvasGroup) return;
 
-                elapsed += Time.deltaTime;
+                elapsed += Time.unscaledDeltaTime; // a pause screen sets timeScale to 0 and still needs its popup
                 var t = Mathf.Clamp01(elapsed / duration);
                 Apply(ctx, t, alphaFrom, alphaTo, scaleFrom, scaleTo, backgroundFrom, backgroundTo, scaleEase);
             }

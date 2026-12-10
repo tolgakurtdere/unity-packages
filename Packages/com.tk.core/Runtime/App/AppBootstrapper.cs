@@ -35,7 +35,8 @@ namespace TK.Core.App
             // Fallback only. A TKStartupSettings asset owns log policy and already applied it before the
             // splash screen; this field is left acting solely for projects that have not created one, so
             // upgrading core without adding the asset does not silently switch release logging back on.
-            if (StartupSettings.Active == null && disableLogsInReleaseBuilds) Debug.unityLogger.logEnabled = false;
+            if (StartupSettings.Active == null && disableLogsInReleaseBuilds)
+                StartupSettings.ApplyLogPolicy(Debug.unityLogger, LogPolicy.DisableInAllPlayerBuilds, isTestBuild: false, isPlayerBuild: true);
 #endif
 
             var delaySeconds = splashDelaySeconds;

@@ -16,6 +16,9 @@ namespace TK.Core.UI
 
         protected static readonly Color TransparentColor = Color.clear;
 
+        // Each show or hide takes a number; one that a later call overtook during its animation stops there.
+        private int _activation;
+
         protected virtual void Awake()
         {
             // Look for Canvas in children (inclusive of self)
@@ -72,6 +75,7 @@ namespace TK.Core.UI
             if (!Canvas || !ForegroundDisabler) return;
 
             IsShown = isActive;
+            var activation = ++_activation;
 
             ForegroundDisabler.enabled = true; // Block interactions
 
@@ -94,14 +98,21 @@ namespace TK.Core.UI
                     await PlayHideAnimationAsync();
                 }
 
+                if (activation != _activation) return; // shown again during the animation: stay shown
+
                 OnUIExit();
+                if (activation != _activation) return; // shown again from the exit itself: stay shown
 
                 gameObject.SetActive(false);
                 Canvas.enabled = false;
             }
 
+            if (activation != _activation) return; // the later call unblocks when it ends
+
             if (ForegroundDisabler)
                 ForegroundDisabler.enabled = false; // Unblock
+
+            if (!isActive) OnUIHidden();
         }
 
         /// <summary>Blocks or unblocks pointer input on this UI without changing visibility.</summary>
@@ -116,5 +127,11 @@ namespace TK.Core.UI
         protected abstract Awaitable PlayHideAnimationAsync();
         protected abstract void OnUIEnter();
         protected abstract void OnUIExit();
+
+        /// <summary>
+        /// Called once a hide has finished: exited, deactivated and unblocked. Not called for a hide
+        /// that a later show overtook.
+        /// </summary>
+        protected virtual void OnUIHidden() { }
     }
 }

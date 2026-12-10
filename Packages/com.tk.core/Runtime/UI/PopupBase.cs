@@ -44,6 +44,12 @@ namespace TK.Core.UI
             UIManager.Instance.RemoveFromStack(this);
         }
 
+        // The popup queue moves on only once this popup is fully closed, however it was closed.
+        protected override void OnUIHidden()
+        {
+            UIManager.Instance.OnPopupHidden(this);
+        }
+
         protected override async Awaitable PlayDisplayAnimationAsync()
         {
             if (!animationContainer) return;

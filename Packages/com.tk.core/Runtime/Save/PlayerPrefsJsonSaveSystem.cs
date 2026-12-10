@@ -70,6 +70,11 @@ namespace TK.Core.Save
             PlayerPrefs.Save();
         }
 
+        /// <summary>
+        /// Deletes every PlayerPrefs key, not only this system's: other plugins and SDKs that keep
+        /// state in PlayerPrefs (a consent choice, a selected locale) lose theirs too. To reset only
+        /// the game's progress, <see cref="Delete"/> its keys instead.
+        /// </summary>
         public void DeleteAll()
         {
             PlayerPrefs.DeleteAll();

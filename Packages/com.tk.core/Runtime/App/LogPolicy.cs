@@ -1,6 +1,10 @@
 namespace TK.Core.App
 {
-    /// <summary>What startup does with <c>Debug.unityLogger</c>.</summary>
+    /// <summary>
+    /// What startup does with <c>Debug.unityLogger</c>. "Silence" drops logs, warnings and asserts only:
+    /// errors and exceptions still reach the device log and crash reporters (since 0.11.0; before,
+    /// nothing did).
+    /// </summary>
     public enum LogPolicy
     {
         /// <summary>Leave logging alone.</summary>

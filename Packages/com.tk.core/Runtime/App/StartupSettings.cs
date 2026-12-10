@@ -127,6 +127,17 @@ namespace TK.Core.App
         }
 
         /// <summary>
+        /// Applies a log policy to <paramref name="logger"/>: where it applies, logs, warnings and
+        /// asserts are dropped, and errors and exceptions still go through, so a caught exception reaches the
+        /// device log and any crash reporter listening to it. Public so a test can drive it with a
+        /// logger of its own.
+        /// </summary>
+        public static void ApplyLogPolicy(ILogger logger, LogPolicy policy, bool isTestBuild, bool isPlayerBuild)
+        {
+            if (ShouldDisableLogs(policy, isTestBuild, isPlayerBuild)) logger.filterLogType = LogType.Error;
+        }
+
+        /// <summary>
         /// Applies this policy to the engine. Public so a PlayMode test can drive it directly.
         ///
         /// This runs in the Editor as well as in players: the values are written and therefore
@@ -145,7 +156,7 @@ namespace TK.Core.App
             var sleep = ResolveSleepTimeout(sleepTimeout);
             if (sleep.HasValue) Screen.sleepTimeout = sleep.Value;
 
-            if (ShouldDisableLogs(logs, IsTestBuild, IsPlayerBuild)) Debug.unityLogger.logEnabled = false;
+            ApplyLogPolicy(Debug.unityLogger, logs, IsTestBuild, IsPlayerBuild);
         }
 
         /// <summary>

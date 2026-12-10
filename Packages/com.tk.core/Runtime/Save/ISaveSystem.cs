@@ -28,7 +28,8 @@ namespace TK.Core.Save
         void Delete(string key);
 
         /// <summary>
-        /// Deletes all saved data.
+        /// Deletes all saved data. What "all" covers is the implementation's: the PlayerPrefs one
+        /// deletes every PlayerPrefs key, other plugins' and SDKs' included.
         /// </summary>
         void DeleteAll();
     }

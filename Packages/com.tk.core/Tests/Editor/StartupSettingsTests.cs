@@ -1,6 +1,9 @@
+using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using TK.Core.App;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace TK.Core.Tests
 {
@@ -76,6 +79,46 @@ namespace TK.Core.Tests
         }
 
         // ---- logs ----
+
+        // What a silenced release build still logs (0.11.0): errors and exceptions, for crash reporters.
+        private sealed class RecordingLogHandler : ILogHandler
+        {
+            public readonly List<LogType> Received = new();
+            public void LogFormat(LogType logType, Object context, string format, params object[] args) => Received.Add(logType);
+            public void LogException(Exception exception, Object context) => Received.Add(LogType.Exception);
+        }
+
+        private static List<LogType> LogEveryType(Logger logger, RecordingLogHandler handler)
+        {
+            logger.Log(LogType.Log, "log");
+            logger.Log(LogType.Warning, "warning");
+            logger.Log(LogType.Assert, "assert");
+            logger.Log(LogType.Error, "error");
+            logger.LogException(new InvalidOperationException("exception"));
+            return handler.Received;
+        }
+
+        [Test]
+        public void ASilencedReleaseBuild_StillLogsErrorsAndExceptions()
+        {
+            var handler = new RecordingLogHandler();
+            var logger = new Logger(handler);
+
+            StartupSettings.ApplyLogPolicy(logger, LogPolicy.DisableInReleaseBuilds, isTestBuild: false, isPlayerBuild: true);
+
+            CollectionAssert.AreEqual(new[] { LogType.Error, LogType.Exception }, LogEveryType(logger, handler));
+        }
+
+        [Test]
+        public void ALogPolicyThatDoesNotApply_LeavesTheLoggerAlone()
+        {
+            var handler = new RecordingLogHandler();
+            var logger = new Logger(handler);
+
+            StartupSettings.ApplyLogPolicy(logger, LogPolicy.DisableInReleaseBuilds, isTestBuild: true, isPlayerBuild: true);
+
+            Assert.AreEqual(5, LogEveryType(logger, handler).Count, "a test build keeps every log");
+        }
 
         [Test]
         public void LeaveDefault_NeverDisablesLogs()
