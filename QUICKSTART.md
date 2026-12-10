@@ -391,7 +391,7 @@ registry. **Device-only** — a safe no-op in the Editor and on non-mobile targe
 **Install** (pinned):
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.haptics#com.tk.haptics/0.2.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.haptics#com.tk.haptics/0.2.1
 ```
 
 **Wire:**
@@ -409,8 +409,9 @@ Haptics.Impact(HapticImpact.Medium);              // Light / Medium / Heavy
 Haptics.Notification(HapticNotification.Success); // Success / Warning / Error
 ```
 
-**Gotcha:** real buzz is **device-only** — `IsSupported` is false and every call no-ops in the Editor and
-on non-mobile targets (write the flow once, no `#if`). The toggle is game-owned: persist it in your
+**Gotcha:** real buzz is **device-only** — `IsSupported` is false and every call no-ops in the Editor,
+on non-mobile targets, and on iOS devices without haptics such as iPads (write the flow once, no `#if`; hide the
+Vibration toggle where `IsSupported` is false). The toggle is game-owned: persist it in your
 settings service and push it to `Enabled` on boot and on change.
 
 ### `com.tk.energy` — lives / energy / stamina / tickets
@@ -477,7 +478,7 @@ the one you need) — there's no cross-package hard dependency.
 
 Be clear-eyed about what has and hasn't run:
 
-- **Unit-tested pure logic:** 741 EditMode tests across the packages (policy, state machines, catalogs,
+- **Unit-tested pure logic:** 764 EditMode tests across the packages (policy, state machines, catalogs,
   parsing, RTL, selection, wall-clock regeneration), and 10 PlayMode tests of music playback and popup transitions, run green
   in the dev harness.
 - **Never run on a device / store / configured project:** the IAP store flow, real MAX ad delivery,

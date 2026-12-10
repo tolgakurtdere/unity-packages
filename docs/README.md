@@ -42,6 +42,7 @@ Some packages have only a plan: for those, the plan *is* the design record (a se
 | localization 0.2.0 (direction from content, Unity's device language, RTLTMPro notice) | — (plan is the design record) | [`plans/2026-12-10-tk-localization-v0.2.md`](plans/2026-12-10-tk-localization-v0.2.md) |
 | notification 0.2.1 (a bad quiet-hours window, one failing request, a UTC fire time) | — (plan is the design record) | [`plans/2026-12-10-tk-notification-v0.2.1.md`](plans/2026-12-10-tk-notification-v0.2.1.md) |
 | toolbar 0.1.1 + energy 0.1.1 (no project save on Play exit; clock-back docs) | — (plan is the design record) | [`plans/2026-12-10-tk-toolbar-energy-v0.1.1.md`](plans/2026-12-10-tk-toolbar-energy-v0.1.1.md) |
+| haptics 0.2.1 (iOS devices without haptics report it) | — (plan is the design record) | [`plans/2026-12-10-tk-haptics-v0.2.1.md`](plans/2026-12-10-tk-haptics-v0.2.1.md) |
 
 ## Dependency versions
 

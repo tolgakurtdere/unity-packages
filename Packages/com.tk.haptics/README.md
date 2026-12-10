@@ -13,7 +13,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.haptics
 Pinned to a version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.haptics#com.tk.haptics/0.2.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.haptics#com.tk.haptics/0.2.1
 ```
 
 ## Quickstart
@@ -86,10 +86,10 @@ Haptics fire **only on a real iOS/Android device** — never in the Editor, play
 
 ## Gotchas
 
-- **Check `IsSupported` before showing a Vibration toggle** — it's `false` in the Editor and on platforms without a vibrator, so you can hide the setting where haptics don't exist. **Read it live rather than caching it at boot:** on Android it can flip to `false` mid-session if a vibrate call is denied (see **Android permission**).
+- **Check `IsSupported` before showing a Vibration toggle** — it's `false` in the Editor, on non-mobile targets, on Android devices without a vibrator, and on iOS devices without haptics (iPad, iPod touch, iPhones before the iPhone 7), so you can hide the setting where haptics don't exist. The package only reports it: hiding the toggle is the game's job. **Read it live rather than caching it at boot:** on Android it can flip to `false` mid-session if a vibrate call is denied (see **Android permission**).
 - **The Editor is always a no-op** (`NullHapticBackend`). Don't expect feedback in play mode; build to a device.
 - **Throttle:** an identical haptic repeated within `HapticThrottleSeconds` (default 0.03 s) is dropped; distinct haptics don't throttle each other. Set `HapticThrottleSeconds = 0` to disable.
 - **The throttle is a spam guard, not an effect scheduler.** A phone has one vibrator: a new effect *supersedes* the one still playing (`cancelled_superseded` in dumpsys). A predefined tick runs ~76 ms on real hardware, so a rapid stream that passes the 30 ms throttle (e.g. drag-boundary impacts every ~50–70 ms) plays each effect only partially — which often *feels* right for a drag. If you want every effect to complete during such a stream, raise `HapticThrottleSeconds` to at least the effect length (~0.08 s) for that interaction.
-- **Android** maps to predefined effects (API 29+) / amplitude one-shots (API 26+) / plain vibration below, classified by usage on API 33+ (see above); a device without a vibrator reports `IsSupported = false`. **iOS** uses `UIFeedbackGenerator` via an embedded native plugin — the advisory/bypass members exist there but are inert (iOS has no equivalent setting).
+- **Android** maps to predefined effects (API 29+) / amplitude one-shots (API 26+) / plain vibration below, classified by usage on API 33+ (see above); a device without a vibrator reports `IsSupported = false`. **iOS** uses `UIFeedbackGenerator` via an embedded native plugin — the advisory/bypass members exist there but are inert (iOS has no equivalent setting). `UIFeedbackGenerator` plays only on the iPhone 7 and later, so `IsSupported` is `false` on iPad, iPod touch and the iPhone 6s, 6s Plus and SE (1st gen), read from the device model (`SystemInfo.deviceModel`). An identifier in an unknown format keeps `IsSupported = true`. Apple Pencil Pro haptics on iPad are not covered (they need `UICanvasFeedbackGenerator` or a generator attached to a view, iOS 17.5+, which the package does not use).
 - The service holds no `IDisposable` resources; no teardown call needed.
 - **Standalone** — `Enabled` is game-owned runtime state, so the package has zero dependencies. Persist the toggle in your own settings store (one bool).

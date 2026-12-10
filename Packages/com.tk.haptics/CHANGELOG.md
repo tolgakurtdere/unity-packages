@@ -5,6 +5,15 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-10
+
+`IsSupported` now tells the truth on iOS. Driver: the code review of 2026-12-09. Plan: `docs/plans/2026-12-10-tk-haptics-v0.2.1.md`.
+
+### Fixed
+
+- **`IsSupported` is `false` on iOS devices without haptics.** It used to be `true` on every iOS device, but `UIFeedbackGenerator` plays only on the iPhone 7 and later, so iPads, iPod touch and the iPhone 6s, 6s Plus and SE (1st gen) showed a Vibration toggle that did nothing. The iOS backend now reads the device model (`SystemInfo.deviceModel`, for example `iPad13,1` or `iPhone9,1`) and returns `false` for `iPad`, `iPod`, and `iPhone` models before `iPhone9`. Any other identifier, including one in an unknown format, stays `true` as before, because `HapticService` skips every call while `IsSupported` is `false`. The model is read once, on first use; if that first read throws (Development builds do when `SystemInfo` is read off the main thread or from a `MonoBehaviour` field initializer), it counts as supported and the next read decides, so the backend still never throws into game code. Checked on iOS Simulator builds (iPad: `false`, iPhone: `true`); the Simulator plays no haptics, and the iPhone path is otherwise unchanged.
+- **Games:** the package only reports `IsSupported`; a Vibration toggle disappears on these devices only if the game hides it where `IsSupported` is `false`.
+
 ## [0.2.0] - 2026-07-23
 
 Vibrations now say what they are, so the OS stops muting the wrong ones. Driver: on MIUI with the system touch-vibration setting off, every 0.1.x call was dropped as `ignored_for_settings`, because unclassified vibrations all default to `USAGE_TOUCH`. Device-verified on a Redmi Note 12 Pro 5G (Android 14, API 34) with that setting **off**: `USAGE_TOUCH` 14/14 still `ignored_for_settings` (the user's preference is respected), `USAGE_MEDIA` 26 played, `USAGE_NOTIFICATION` 9/9 played — the complaint that started this is fixed without overriding anyone. With the setting back on, all three usages play; the Editor stays a no-op.
