@@ -12,6 +12,8 @@ namespace TK.Notification.Tests
         public bool IsAvailable { get; set; } = true;
         public bool PermissionResult = true;                 // RequestPermissionAsync outcome
         public bool ThrowOnSchedule;
+        public int ThrowOnScheduleCall;                      // 1-based Schedule call that throws; 0 = none
+        public bool ThrowOnCancelAll;
         public bool ThrowOnPermissionStatus;
         public NotificationResponse? Launch;   // set to inject a launching notification
 
@@ -23,13 +25,16 @@ namespace TK.Notification.Tests
         public int PermissionRequests;
         public int OpenSettingsCount;
         private int _nextId = 1;
+        private int _scheduleCalls;
         private NotificationPermission _permissionStatus = NotificationPermission.Authorized;
 
         public void RegisterChannel(NotificationChannel channel) => Channels.Add(channel);
 
         public int Schedule(NotificationRequest request)
         {
-            if (ThrowOnSchedule) throw new InvalidOperationException("fake: schedule threw");
+            _scheduleCalls++;
+            if (ThrowOnSchedule || _scheduleCalls == ThrowOnScheduleCall)
+                throw new InvalidOperationException("fake: schedule threw");
             Scheduled.Add(request);
             return _nextId++;
         }
@@ -39,6 +44,7 @@ namespace TK.Notification.Tests
         public void CancelAll()
         {
             CancelAllCount++;
+            if (ThrowOnCancelAll) throw new InvalidOperationException("fake: cancel all threw");
             Scheduled.Clear();   // model the real backend: cancelling clears the scheduled set (makes reschedule order observable)
         }
 

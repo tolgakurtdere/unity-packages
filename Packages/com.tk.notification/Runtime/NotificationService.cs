@@ -14,6 +14,7 @@ namespace TK.Notification
     public sealed class NotificationService
     {
         private readonly INotificationBackend _backend;
+        private QuietHoursSettings _quietHours;
 
         public NotificationService(INotificationBackend backend, QuietHoursSettings quietHours = default)
         {
@@ -21,7 +22,20 @@ namespace TK.Notification
             QuietHours = quietHours;
         }
 
-        public QuietHoursSettings QuietHours { get; set; }
+        /// <summary>
+        /// The quiet-hours window applied before scheduling. 24 means midnight; a window with any other hour outside
+        /// 0-23 is ignored (a warning is logged here, when it is set) rather than failing every request.
+        /// </summary>
+        public QuietHoursSettings QuietHours
+        {
+            get => _quietHours;
+            set
+            {
+                _quietHours = value;
+                if (value.Enabled && !value.HasValidHours)
+                    Debug.LogWarning($"[NotificationService] Quiet hours start {value.StartHour}, end {value.EndHour}: an hour outside 0-24, so the window is ignored.");
+            }
+        }
 
         public bool IsSupported => _backend.IsAvailable;
 
@@ -43,13 +57,20 @@ namespace TK.Notification
         {
             if (requests == null) throw new ArgumentNullException(nameof(requests));
             if (!_backend.IsAvailable) return;
-            try
+            try { _backend.CancelAll(); }
+            catch (Exception exception)
             {
-                _backend.CancelAll();
-                for (var i = 0; i < requests.Count; i++)
-                    _backend.Schedule(ApplyQuietHours(requests[i]));
+                // The old set may still be scheduled: adding the new one on top would deliver both.
+                Debug.LogException(exception);
+                return;
             }
-            catch (Exception exception) { Debug.LogException(exception); }
+
+            // Each request on its own: one that fails costs only itself, not the rest of the set.
+            for (var i = 0; i < requests.Count; i++)
+            {
+                try { _backend.Schedule(ApplyQuietHours(requests[i])); }
+                catch (Exception exception) { Debug.LogException(exception); }
+            }
         }
 
         public void Cancel(int id)
@@ -108,10 +129,15 @@ namespace TK.Notification
             catch (Exception exception) { Debug.LogException(exception); }
         }
 
+        // The window is device-local wall-clock time, so a UTC fire time is compared in local time. A request the
+        // window leaves alone is passed on as it came; a shifted one keeps its kind (a UTC request stays UTC).
         private NotificationRequest ApplyQuietHours(NotificationRequest request)
         {
-            var when = QuietHours.Apply(request.DeliveryTime);
-            if (when == request.DeliveryTime) return request;
+            var utc = request.DeliveryTime.Kind == DateTimeKind.Utc;
+            var local = utc ? request.DeliveryTime.ToLocalTime() : request.DeliveryTime;
+            var when = QuietHours.Apply(local);
+            if (when == local) return request;
+            if (utc) when = when.ToUniversalTime();
             return new NotificationRequest(request.ChannelId, request.Title, request.Body, when,
                 request.Data, request.SmallIcon, request.LargeIcon);
         }

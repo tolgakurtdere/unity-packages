@@ -259,6 +259,109 @@ namespace TK.Notification.Tests
             Assert.That(backend.CancelAllCount, Is.EqualTo(1));
         }
 
+        // ── 0.2.1: a bad quiet-hours config, a request that fails, a UTC fire time ──
+
+        [Test]
+        public void ScheduleAll_WithAQuietHourOutOfRange_SchedulesEveryRequestUnshifted()
+        {
+            var backend = new FakeNotificationBackend();
+            LogAssert.Expect(LogType.Warning, new Regex(@"start 22, end 25"));
+            var svc = new NotificationService(backend) { QuietHours = new QuietHoursSettings(true, 22, 25) };
+            var late = D(22).AddMinutes(30);
+
+            svc.ScheduleAll(new[] { Req(late, "a"), Req(D(10), "b") });
+
+            Assert.That(backend.Scheduled.Count, Is.EqualTo(2), "a bad window must not cost the whole set");
+            Assert.That(backend.Scheduled[0].DeliveryTime, Is.EqualTo(late));
+            Assert.That(backend.Scheduled[1].DeliveryTime, Is.EqualTo(D(10)));
+        }
+
+        [Test]
+        public void ScheduleAll_WithEndHour24_ShiftsToMidnight_WithNoWarning()
+        {
+            var backend = new FakeNotificationBackend();
+            var svc = new NotificationService(backend) { QuietHours = new QuietHoursSettings(true, 22, 24) };
+
+            svc.ScheduleAll(new[] { Req(D(22).AddMinutes(30), "a"), Req(D(10), "b") });
+
+            Assert.That(backend.Scheduled[0].DeliveryTime, Is.EqualTo(D(0).AddDays(1)));
+            Assert.That(backend.Scheduled[1].DeliveryTime, Is.EqualTo(D(10)));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
+        public void QuietHours_WithAStartOutOfRange_Warns()
+        {
+            LogAssert.Expect(LogType.Warning, new Regex(@"start -1, end 7"));
+            new NotificationService(new FakeNotificationBackend()) { QuietHours = new QuietHoursSettings(true, -1, 7) };
+        }
+
+        [Test]
+        public void QuietHours_DisabledOrDefault_DoNotWarn()
+        {
+            new NotificationService(new FakeNotificationBackend());
+            new NotificationService(new FakeNotificationBackend()) { QuietHours = new QuietHoursSettings(false, 22, 99) };
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
+        public void ScheduleAll_OneRequestThatFails_DoesNotStopTheRest()
+        {
+            var backend = new FakeNotificationBackend { ThrowOnScheduleCall = 2 };
+            var svc = new NotificationService(backend);
+            LogAssert.Expect(LogType.Exception, new Regex("fake: schedule threw"));
+
+            svc.ScheduleAll(new[] { Req(D(9), "a"), Req(D(10), "b"), Req(D(11), "c") });
+
+            Assert.That(backend.Scheduled.ConvertAll(r => r.Title), Is.EqualTo(new[] { "a", "c" }));
+        }
+
+        [Test]
+        public void ScheduleAll_CancelAllFails_SchedulesNothing()
+        {
+            // The old set may still be scheduled: adding the new one would deliver both.
+            var backend = new FakeNotificationBackend { ThrowOnCancelAll = true };
+            var svc = new NotificationService(backend);
+            LogAssert.Expect(LogType.Exception, new Regex("fake: cancel all threw"));
+
+            svc.ScheduleAll(new[] { Req(D(9), "a") });
+
+            Assert.That(backend.Scheduled, Is.Empty);
+        }
+
+        private static TimeSpan LocalOffset(DateTime local) => TimeZoneInfo.Local.GetUtcOffset(local);
+
+        [Test]
+        public void Schedule_UtcTimeInsideTheLocalQuietHours_IsShifted_AndStaysUtc()
+        {
+            var localFire = new DateTime(2026, 7, 5, 23, 30, 0, DateTimeKind.Local);
+            Assume.That(LocalOffset(localFire), Is.Not.EqualTo(TimeSpan.Zero), "needs a time zone that is not UTC");
+            var backend = new FakeNotificationBackend();
+            var svc = new NotificationService(backend) { QuietHours = new QuietHoursSettings(true, 23, 7) };
+
+            svc.Schedule(Req(localFire.ToUniversalTime()));
+
+            var expected = new DateTime(2026, 7, 6, 7, 0, 0, DateTimeKind.Local); // 07:00 local, the next morning
+            Assert.That(backend.Scheduled[0].DeliveryTime, Is.EqualTo(expected.ToUniversalTime()));
+            Assert.That(backend.Scheduled[0].DeliveryTime.Kind, Is.EqualTo(DateTimeKind.Utc), "a UTC request stays UTC");
+        }
+
+        [Test]
+        public void ScheduleAll_UtcTimeOutsideTheLocalQuietHours_PassesThroughUnchanged()
+        {
+            var localFire = new DateTime(2026, 7, 5, 7, 30, 0, DateTimeKind.Local);
+            Assume.That(LocalOffset(localFire), Is.Not.EqualTo(TimeSpan.Zero), "needs a time zone that is not UTC");
+            var utcFire = localFire.ToUniversalTime();
+            var backend = new FakeNotificationBackend();
+            var svc = new NotificationService(backend) { QuietHours = new QuietHoursSettings(true, 23, 7) };
+
+            svc.ScheduleAll(new[] { Req(utcFire) });
+
+            Assert.That(backend.Scheduled[0].DeliveryTime, Is.EqualTo(utcFire));
+            Assert.That(backend.Scheduled[0].DeliveryTime.Kind, Is.EqualTo(DateTimeKind.Utc), "the request is kept as it was");
+        }
+
         [Test]
         public void Schedule_BackendThrows_Swallowed_ReturnsNull()
         {
