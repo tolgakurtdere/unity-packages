@@ -215,6 +215,375 @@ namespace TK.IAP.Tests
             Assert.IsFalse(purchasedRaised);
         }
 
+        // ── A product with more than one item (0.1.3): each item is applied once ──
+
+        private static IapCatalog CoinsAndGems(ProductType type = ProductType.Consumable)
+            => MakeCatalog(Entry("bundle", "store.bundle", type, Item("coins", 1000), Item("gems", 50)));
+
+        [Test]
+        public void Purchase_ALaterItemHasNoHandler_NoItemIsApplied()
+        {
+            var gateway = new FakeStoreGateway();
+            var svc = NewService(CoinsAndGems(), gateway, new FakeSaveSystem(), isApple: false);
+            var coins = 0;
+            svc.RegisterItemHandler("coins", (_, _) => coins++);
+            svc.InitializeAsync().Wait();
+
+            LogAssert.Expect(LogType.Error, new Regex("No handler for item type 'gems'"));
+            gateway.DeliverPending("store.bundle", "tx_a");
+
+            Assert.AreEqual(0, coins, "an item before the unhandled one must not be granted");
+            Assert.AreEqual(0, gateway.ConfirmCalls.Count);
+        }
+
+        [Test]
+        public void Redelivery_AfterALaterItemThrew_ResumesAfterTheAppliedItems()
+        {
+            var gateway = new FakeStoreGateway();
+            var svc = NewService(CoinsAndGems(), gateway, new FakeSaveSystem(), isApple: false);
+            var coins = 0;
+            var gemsAttempts = 0;
+            svc.RegisterItemHandler("coins", (_, _) => coins++);
+            svc.RegisterItemHandler("gems", (_, _) =>
+            {
+                if (++gemsAttempts == 1) throw new InvalidOperationException("gems boom");
+            });
+            svc.InitializeAsync().Wait();
+
+            LogAssert.Expect(LogType.Exception, new Regex("gems boom"));
+            gateway.DeliverPending("store.bundle", "tx_a");
+            Assert.AreEqual(0, gateway.ConfirmCalls.Count, "sanity: the failed application stays unconfirmed");
+
+            gateway.DeliverPending("store.bundle", "tx_a");
+
+            Assert.AreEqual(1, coins, "the re-delivery must not grant the coins again");
+            Assert.AreEqual(2, gemsAttempts);
+            Assert.AreEqual(1, gateway.ConfirmCalls.Count);
+        }
+
+        [Test]
+        public void ANewSession_AfterALaterItemThrew_ResumesAfterTheAppliedItems()
+        {
+            var save = new FakeSaveSystem();
+            var gateway1 = new FakeStoreGateway();
+            var svc1 = NewService(CoinsAndGems(), gateway1, save, isApple: false);
+            var coins = 0;
+            svc1.RegisterItemHandler("coins", (_, _) => coins++);
+            svc1.RegisterItemHandler("gems", (_, _) => throw new InvalidOperationException("gems boom"));
+            svc1.InitializeAsync().Wait();
+            LogAssert.Expect(LogType.Exception, new Regex("gems boom"));
+            gateway1.DeliverPending("store.bundle", "tx_a");
+
+            var gateway2 = new FakeStoreGateway();
+            gateway2.PendingHistory.Add(new PendingPurchase("store.bundle", "tx_a"));
+            var svc2 = NewService(CoinsAndGems(), gateway2, save, isApple: false);
+            var gems = 0;
+            svc2.RegisterItemHandler("coins", (_, _) => coins++);
+            svc2.RegisterItemHandler("gems", (_, _) => gems++);
+            svc2.InitializeAsync().Wait();
+
+            Assert.AreEqual(1, coins, "the next session must not grant the coins again");
+            Assert.AreEqual(1, gems);
+            Assert.AreEqual(1, gateway2.ConfirmCalls.Count);
+        }
+
+        [Test]
+        public void History_AfterALaterItemThrew_ResumesAfterTheAppliedItems()
+        {
+            var save = new FakeSaveSystem();
+            var catalog = MakeCatalog(Entry("vip", "store.vip", ProductType.NonConsumable, Item("frame", 1), Item("badge", 1)));
+            var gateway1 = new FakeStoreGateway();
+            gateway1.PurchaseHistory.Add(new ConfirmedPurchase("store.vip", "tx_hist"));
+            var svc1 = NewService(catalog, gateway1, save, isApple: false);
+            var frames = 0;
+            svc1.RegisterItemHandler("frame", (_, _) => frames++);
+            svc1.RegisterItemHandler("badge", (_, _) => throw new InvalidOperationException("badge boom"));
+            LogAssert.Expect(LogType.Exception, new Regex("badge boom"));
+            svc1.InitializeAsync().Wait();
+            Assert.IsFalse(svc1.OwnsNonConsumable("vip"), "sanity: the failed application is not owned");
+
+            var gateway2 = new FakeStoreGateway();
+            gateway2.PurchaseHistory.Add(new ConfirmedPurchase("store.vip", "tx_hist"));
+            var svc2 = NewService(catalog, gateway2, save, isApple: false);
+            var badges = 0;
+            svc2.RegisterItemHandler("frame", (_, _) => frames++);
+            svc2.RegisterItemHandler("badge", (_, _) => badges++);
+            svc2.InitializeAsync().Wait();
+
+            Assert.AreEqual(1, frames, "the restore must not grant the frame again");
+            Assert.AreEqual(1, badges);
+            Assert.IsTrue(svc2.OwnsNonConsumable("vip"));
+            CollectionAssert.IsEmpty(save.Load(ItemProgressKey, new List<string>()), "the completed restore leaves no record");
+        }
+
+        [Test]
+        public void AThreeItemProduct_ResumesFromTheLatestRecord()
+        {
+            var gateway = new FakeStoreGateway();
+            var catalog = MakeCatalog(Entry("trio", "store.trio", ProductType.Consumable, Item("coins", 1), Item("gems", 1), Item("keys", 1)));
+            var svc = NewService(catalog, gateway, new FakeSaveSystem(), isApple: false);
+            var calls = new List<string>();
+            var gemsAttempts = 0;
+            var keysAttempts = 0;
+            svc.RegisterItemHandler("coins", (_, _) => calls.Add("coins"));
+            svc.RegisterItemHandler("gems", (_, _) =>
+            {
+                if (++gemsAttempts == 1) throw new InvalidOperationException("gems boom");
+                calls.Add("gems");
+            });
+            svc.RegisterItemHandler("keys", (_, _) =>
+            {
+                if (++keysAttempts == 1) throw new InvalidOperationException("keys boom");
+                calls.Add("keys");
+            });
+            svc.InitializeAsync().Wait();
+            LogAssert.Expect(LogType.Exception, new Regex("gems boom"));
+            LogAssert.Expect(LogType.Exception, new Regex("keys boom"));
+
+            gateway.DeliverPending("store.trio", "tx_a");   // coins, then gems throws
+            gateway.DeliverPending("store.trio", "tx_a");   // gems, then keys throws
+            gateway.DeliverPending("store.trio", "tx_a");   // keys
+
+            CollectionAssert.AreEqual(new[] { "coins", "gems", "keys" }, calls);
+            Assert.AreEqual(1, gateway.ConfirmCalls.Count);
+        }
+
+        [Test]
+        public void ANonConsumable_ThatChangesPath_ResumesAfterTheAppliedItems()
+        {
+            var save = new FakeSaveSystem();
+            var catalog = MakeCatalog(Entry("vip", "store.vip", ProductType.NonConsumable, Item("frame", 1), Item("badge", 1)));
+            var gateway1 = new FakeStoreGateway();
+            var svc1 = NewService(catalog, gateway1, save, isApple: false);
+            var frames = 0;
+            svc1.RegisterItemHandler("frame", (_, _) => frames++);
+            svc1.RegisterItemHandler("badge", (_, _) => throw new InvalidOperationException("badge boom"));
+            svc1.InitializeAsync().Wait();
+            LogAssert.Expect(LogType.Exception, new Regex("badge boom"));
+            gateway1.DeliverPending("store.vip", "tx_a");   // Bought: frame granted, badge threw.
+
+            // Completed elsewhere, the order comes back as history, not as a pending purchase, and with an id of
+            // its own (as StoreKit 1 gives a restored transaction).
+            var gateway2 = new FakeStoreGateway();
+            gateway2.PurchaseHistory.Add(new ConfirmedPurchase("store.vip", "tx_restored"));
+            var svc2 = NewService(catalog, gateway2, save, isApple: false);
+            var badges = 0;
+            svc2.RegisterItemHandler("frame", (_, _) => frames++);
+            svc2.RegisterItemHandler("badge", (_, _) => badges++);
+            svc2.InitializeAsync().Wait();
+
+            Assert.AreEqual(1, frames, "the restore must not grant the frame the purchase already granted");
+            Assert.AreEqual(1, badges);
+            Assert.IsTrue(svc2.OwnsNonConsumable("vip"));
+        }
+
+        [Test]
+        public void AnOwnedNonConsumable_DeliveredAsPending_IsConfirmedWithoutApplyingAgain()
+        {
+            var save = new FakeSaveSystem();
+            var catalog = MakeCatalog(Entry("vip", "store.vip", ProductType.NonConsumable, Item("frame", 1)));
+            var gateway1 = new FakeStoreGateway();
+            gateway1.PurchaseHistory.Add(new ConfirmedPurchase("store.vip", "tx_old"));
+            var svc1 = NewService(catalog, gateway1, save, isApple: false);
+            var frames = 0;
+            svc1.RegisterItemHandler("frame", (_, _) => frames++);
+            svc1.InitializeAsync().Wait();
+            Assert.AreEqual(1, frames, "sanity: restored once");
+
+            var gateway2 = new FakeStoreGateway();
+            gateway2.PendingHistory.Add(new PendingPurchase("store.vip", "tx_new"));
+            var svc2 = NewService(catalog, gateway2, save, isApple: false);
+            svc2.RegisterItemHandler("frame", (_, _) => frames++);
+            svc2.InitializeAsync().Wait();
+
+            Assert.AreEqual(1, frames, "an owned non-consumable must not be applied again");
+            Assert.AreEqual(1, gateway2.ConfirmCalls.Count, "but its order is still confirmed");
+        }
+
+        [Test]
+        public void ARecordLargerThanTheProduct_AppliesEveryItemOnce()
+        {
+            // The product's items changed between sessions: the record no longer fits, so nothing is skipped.
+            var save = new FakeSaveSystem();
+            save.Save(ItemProgressKey, new List<string> { "5:tx:tx_a" });
+            var gateway = new FakeStoreGateway();
+            var svc = NewService(CoinsAndGems(), gateway, save, isApple: false);
+            var coins = 0;
+            var gems = 0;
+            svc.RegisterItemHandler("coins", (_, _) => coins++);
+            svc.RegisterItemHandler("gems", (_, _) => gems++);
+            svc.InitializeAsync().Wait();
+
+            LogAssert.Expect(LogType.Error, new Regex("record says 5 items were applied"));
+            gateway.DeliverPending("store.bundle", "tx_a");
+
+            Assert.AreEqual(1, coins);
+            Assert.AreEqual(1, gems);
+            Assert.AreEqual(1, gateway.ConfirmCalls.Count);
+        }
+
+        [Test]
+        public void ARecordOfEveryItem_IsConfirmedWithoutApplyingAgain()
+        {
+            // A crash after the last item was recorded, before the transaction was: every item is already granted.
+            var save = new FakeSaveSystem();
+            save.Save(ItemProgressKey, new List<string> { "2:tx:tx_a" });
+            var gateway = new FakeStoreGateway();
+            var svc = NewService(CoinsAndGems(), gateway, save, isApple: false);
+            var granted = 0;
+            svc.RegisterItemHandler("coins", (_, _) => granted++);
+            svc.RegisterItemHandler("gems", (_, _) => granted++);
+            svc.InitializeAsync().Wait();
+
+            gateway.DeliverPending("store.bundle", "tx_a");
+
+            Assert.AreEqual(0, granted);
+            Assert.AreEqual(1, gateway.ConfirmCalls.Count);
+        }
+
+        [Test]
+        public void MalformedRecords_AreSkipped()
+        {
+            var save = new FakeSaveSystem();
+            save.Save(ItemProgressKey, new List<string> { null, "", ":", "x:tx:tx_c", "-1:tx:tx_d", "1:", "no separator", "1:tx:tx_b" });
+            var gateway = new FakeStoreGateway();
+            IapService svc = null;
+            Assert.DoesNotThrow(() => svc = NewService(CoinsAndGems(), gateway, save, isApple: false));
+            var coins = 0;
+            var gems = 0;
+            svc.RegisterItemHandler("coins", (_, _) => coins++);
+            svc.RegisterItemHandler("gems", (_, _) => gems++);
+            svc.InitializeAsync().Wait();
+
+            gateway.DeliverPending("store.bundle", "tx_b");
+            Assert.AreEqual(0, coins, "the valid record still resumes");
+            Assert.AreEqual(1, gems);
+
+            gateway.DeliverPending("store.bundle", "tx_c");
+            gateway.DeliverPending("store.bundle", "tx_d");
+            Assert.AreEqual(2, coins, "a malformed record is no record: every item is applied");
+            Assert.AreEqual(3, gems);
+            Assert.AreEqual(3, gateway.ConfirmCalls.Count);
+        }
+
+        [Test]
+        public void AnotherTransaction_OfTheSameProduct_AppliesEveryItem()
+        {
+            var gateway = new FakeStoreGateway();
+            var svc = NewService(CoinsAndGems(), gateway, new FakeSaveSystem(), isApple: false);
+            var coins = 0;
+            var gemsAttempts = 0;
+            svc.RegisterItemHandler("coins", (_, _) => coins++);
+            svc.RegisterItemHandler("gems", (_, _) =>
+            {
+                if (++gemsAttempts == 1) throw new InvalidOperationException("gems boom");
+            });
+            svc.InitializeAsync().Wait();
+            LogAssert.Expect(LogType.Exception, new Regex("gems boom"));
+            gateway.DeliverPending("store.bundle", "tx_a");
+
+            gateway.DeliverPending("store.bundle", "tx_b");
+
+            Assert.AreEqual(2, coins, "tx_b is a purchase of its own and gets its coins");
+            Assert.AreEqual(1, gateway.ConfirmCalls.Count);
+            Assert.AreEqual("tx_b", gateway.ConfirmCalls[0].TransactionId);
+        }
+
+        [Test]
+        public void TwoPurchasesWithNoTransactionId_EachApplyEveryItem()
+        {
+            var gateway = new FakeStoreGateway();
+            var svc = NewService(CoinsAndGems(), gateway, new FakeSaveSystem(), isApple: false);
+            var coins = 0;
+            var gemsAttempts = 0;
+            svc.RegisterItemHandler("coins", (_, _) => coins++);
+            svc.RegisterItemHandler("gems", (_, _) =>
+            {
+                if (++gemsAttempts == 1) throw new InvalidOperationException("gems boom");
+            });
+            svc.InitializeAsync().Wait();
+            LogAssert.Expect(LogType.Exception, new Regex("gems boom"));
+            gateway.DeliverPending("store.bundle", "");
+
+            gateway.DeliverPending("store.bundle", "");
+
+            Assert.AreEqual(2, coins, "with no id to tell them apart, the second purchase gets its coins");
+        }
+
+        [Test]
+        public void AProductWithANullItem_IsLoggedAndLeftUnconfirmed()
+        {
+            var gateway = new FakeStoreGateway();
+            var catalog = MakeCatalog(Entry("broken", "store.broken", ProductType.Consumable, Item("coins", 1), null));
+            var svc = NewService(catalog, gateway, new FakeSaveSystem(), isApple: false);
+            svc.RegisterItemHandler("coins", (_, _) => { });
+            svc.InitializeAsync().Wait();
+
+            LogAssert.Expect(LogType.Exception, new Regex("NullReferenceException"));
+            Assert.DoesNotThrow(() => gateway.DeliverPending("store.broken", "tx_a"));
+
+            Assert.AreEqual(0, gateway.ConfirmCalls.Count);
+        }
+
+        // The ledger's save key for unfinished applications, read here to check what is kept.
+        private const string ItemProgressKey = "tk_iap_item_progress";
+
+        [Test]
+        public void ACompletedApplication_LeavesNoRecord()
+        {
+            var save = new FakeSaveSystem();
+            var gateway = new FakeStoreGateway();
+            var svc = NewService(CoinsAndGems(), gateway, save, isApple: false);
+            var gemsAttempts = 0;
+            svc.RegisterItemHandler("coins", (_, _) => { });
+            svc.RegisterItemHandler("gems", (_, _) =>
+            {
+                if (++gemsAttempts == 1) throw new InvalidOperationException("gems boom");
+            });
+            svc.InitializeAsync().Wait();
+            LogAssert.Expect(LogType.Exception, new Regex("gems boom"));
+            gateway.DeliverPending("store.bundle", "tx_a");
+            Assert.AreEqual(1, save.Load(ItemProgressKey, new List<string>()).Count, "sanity: the unfinished application is recorded");
+
+            gateway.DeliverPending("store.bundle", "tx_a");
+
+            CollectionAssert.IsEmpty(save.Load(ItemProgressKey, new List<string>()));
+        }
+
+        [Test]
+        public void TheRecords_KeepTheLatest100()
+        {
+            var save = new FakeSaveSystem();
+            var gateway = new FakeStoreGateway();
+            var svc = NewService(CoinsAndGems(), gateway, save, isApple: false);
+            var coins = 0;
+            var throwGems = true;
+            svc.RegisterItemHandler("coins", (_, _) => coins++);
+            svc.RegisterItemHandler("gems", (_, _) =>
+            {
+                if (throwGems) throw new InvalidOperationException("gems boom");
+            });
+            svc.InitializeAsync().Wait();
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                for (var i = 0; i <= 100; i++) gateway.DeliverPending("store.bundle", $"tx_{i}");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+
+            Assert.AreEqual(100, save.Load(ItemProgressKey, new List<string>()).Count);
+
+            throwGems = false;
+            gateway.DeliverPending("store.bundle", "tx_0");
+            Assert.AreEqual(101 + 1, coins, "the oldest record was dropped, so tx_0 starts over");
+
+            gateway.DeliverPending("store.bundle", "tx_100");
+            Assert.AreEqual(101 + 1, coins, "the newest record was kept, so tx_100 resumes");
+        }
+
         [Test]
         public void PendingRedelivery_AfterApplyButBeforeConfirmCrash_ConfirmsWithoutReapplying()
         {

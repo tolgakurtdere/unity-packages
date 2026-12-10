@@ -301,9 +301,21 @@ namespace TK.IAP
                 return;
             }
 
-            if (!TryApplyItems(entry, isRestore: false)) return; // stays pending; store re-delivers next session
+            // An owned non-consumable (restored, then bought again) is confirmed, never applied twice.
+            if (entry.productType == ProductType.NonConsumable && _ledger.IsProductApplied(entry.id))
+            {
+                Debug.Log($"[IapService] '{entry.id}' is already owned — confirming only.");
+                _ledger.MarkTransactionApplied(pending.TransactionId);
+                _gateway.Confirm(pending);
+                FinishConfirmed(entry, pending.StoreId, pending.TransactionId, isRestore: false, native: pending.Native);
+                return;
+            }
+
+            var progressKey = ItemProgressKey(entry, pending.TransactionId);
+            if (!TryApplyItems(entry, isRestore: false, progressKey)) return; // stays pending; store re-delivers next session
 
             _ledger.MarkTransactionApplied(pending.TransactionId);
+            _ledger.ClearItemProgress(progressKey);
             if (entry.productType == ProductType.NonConsumable)
                 MarkNonConsumableOwned(entry);
 
@@ -337,9 +349,11 @@ namespace TK.IAP
                 if (entry == null || entry.productType != ProductType.NonConsumable) continue;
                 if (_ledger.IsProductApplied(entry.id)) continue;   // already granted — never double-apply
 
-                if (TryApplyItems(entry, isRestore: true))
+                var progressKey = ItemProgressKey(entry, confirmed.TransactionId);
+                if (TryApplyItems(entry, isRestore: true, progressKey))
                 {
                     MarkNonConsumableOwned(entry);
+                    _ledger.ClearItemProgress(progressKey);
                     FinishConfirmed(entry, confirmed.StoreId, confirmed.TransactionId, isRestore: true, native: confirmed.Native);
                 }
             }
@@ -356,12 +370,44 @@ namespace TK.IAP
 
         // ── Item application ──
 
-        private bool TryApplyItems(IapCatalog.Entry entry, bool isRestore)
+        // A non-consumable is recorded by product, so a purchase that stopped part-way resumes even if it
+        // comes back through history; a consumable by transaction. No id, no record: two such purchases
+        // would otherwise share one.
+        private static string ItemProgressKey(IapCatalog.Entry entry, string transactionId)
+        {
+            if (entry.productType == ProductType.NonConsumable) return "product:" + entry.id;
+            return string.IsNullOrEmpty(transactionId) ? null : "tx:" + transactionId;
+        }
+
+        /// <summary>
+        /// Applies the items of <paramref name="entry"/> not yet applied under <paramref name="progressKey"/>
+        /// (null keeps no record), recording each as it goes, so a re-delivery after a failure resumes
+        /// after the items already granted. Every handler is checked first: a missing one applies nothing.
+        /// </summary>
+        private bool TryApplyItems(IapCatalog.Entry entry, bool isRestore, string progressKey)
         {
             try
             {
                 foreach (var item in entry.items)
                 {
+                    if (item.type == EntitlementItemType || _itemHandlers.ContainsKey(item.type)) continue;
+
+                    Debug.LogError($"[IapService] No handler for item type '{item.type}' (product '{entry.id}'). Purchase left unconfirmed.");
+                    return false;
+                }
+
+                var start = _ledger.GetAppliedItemCount(progressKey);
+                if (start > entry.items.Count)
+                {
+                    // The product's items changed since the record was made. Granting again beats never granting.
+                    Debug.LogError($"[IapService] '{entry.id}': the record says {start} items were applied, but the product has " +
+                                   $"{entry.items.Count}; its items changed since. Applying them all.");
+                    start = 0;
+                }
+
+                for (var index = start; index < entry.items.Count; index++)
+                {
+                    var item = entry.items[index];
                     var amount = GetItemAmount(entry.id, item);
 
                     if (item.type == EntitlementItemType)
@@ -370,18 +416,13 @@ namespace TK.IAP
                             Debug.LogError($"[IapService] '{entry.id}': entitlement item without a key in 'value'.");
                         else
                             Entitlements.Grant(item.value);
-                        continue;
-                    }
-
-                    if (_itemHandlers.TryGetValue(item.type, out var handler))
-                    {
-                        handler(amount, new IapItemContext(entry.id, item.type, item.value, isRestore));
                     }
                     else
                     {
-                        Debug.LogError($"[IapService] No handler for item type '{item.type}' (product '{entry.id}'). Purchase left unconfirmed.");
-                        return false;
+                        _itemHandlers[item.type](amount, new IapItemContext(entry.id, item.type, item.value, isRestore));
                     }
+
+                    _ledger.SetAppliedItemCount(progressKey, index + 1);
                 }
 
                 return true;
