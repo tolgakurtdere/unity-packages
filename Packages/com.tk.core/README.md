@@ -22,7 +22,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.core
 To pin a specific released version, add the version tag:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.core#com.tk.core/0.8.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.core#com.tk.core/0.11.0
 ```
 
 To see this package's EditMode tests in your own project's Test Runner, add `"testables": ["com.tk.core"]` to your project's `Packages/manifest.json`.
@@ -89,7 +89,7 @@ There are two profiles, `mobile` and `standalone`, picked by the **active build 
 
 `sleepTimeout` is `LeaveDefault` / `NeverSleep` / `SystemSetting`, and **defaults to `NeverSleep`** — anything the player reads without touching the screen (a puzzle board) otherwise dims mid-level on the OS idle timer. Switch it to `LeaveDefault` if you want the OS timer untouched.
 
-`logs` is `LeaveDefault` / `DisableInReleaseBuilds` / `DisableInAllPlayerBuilds`. `DisableInReleaseBuilds` keeps logs in **test builds**, which is exactly when you need them — a device-only failure is invisible without them. A build counts as a test build when either:
+`logs` is `LeaveDefault` / `DisableInReleaseBuilds` / `DisableInAllPlayerBuilds`. "Disable" drops logs, warnings and asserts only: **errors and exceptions still go through**, so an exception the package catches and reports reaches the device log and any crash reporter listening to it (before 0.11.0, a silenced build kept nothing). It does this with `Debug.unityLogger.filterLogType = LogType.Error`, so a debug menu that brings logs back at run time sets `filterLogType = LogType.Log`; `logEnabled` stays true. `DisableInReleaseBuilds` keeps every log in **test builds**, which is exactly when you need them — a device-only failure is invisible without them. A build counts as a test build when either:
 
 - it is a Unity **Development Build** (`Debug.isDebugBuild`), or
 - it is compiled with the **`TK_TEST_BUILD`** scripting define.
@@ -328,7 +328,7 @@ Every module is its own asmdef, so you can reference just what you need:
 - **Custom popup transitions:** override `PopupBase.CreateTransition()` to swap the dependency-free `DefaultPopupTransition` for a tween-library adapter. See the `PrimeTween Popup Transition` and `DOTween Popup Transition` samples (Package Manager → TK Core → Samples) for `IUITransition` implementations you can copy into your project and adapt.
 - **Custom save backend:** override `AppFlowBase.CreateSaveSystem()` to return your own `ISaveSystem` (cloud save, file-based, etc.) instead of the default `PlayerPrefsJsonSaveSystem`.
 - **Custom boot policy:** override `AppFlowBase.OnBootAsync()` to boot into something other than resume-or-menu — straight into a level, a consent/tutorial flow first, etc. The public verbs (`PlayCurrentLevelAsync`, ...) are safe to call from it.
-- **Multiple progression tracks / advance policy:** construct extra `LevelProgressService` instances with distinct `saveKey`s (e.g. Main + Master tracks; register them in `RegisterServices`), and/or pass `LevelAdvancePolicies.Clamp` — or your own `LevelAdvancePolicy` delegate — instead of the default wrap-after-last.
+- **Multiple progression tracks / advance policy:** construct extra `LevelProgressService` instances with distinct `saveKey`s (e.g. Main + Master tracks; register them in `RegisterServices`), and/or pass `LevelAdvancePolicies.Clamp` — or your own `LevelAdvancePolicy` delegate — instead of the default wrap-after-last. A new session starts at the frontier (`MaxUnlockedIndex`) until an advance wraps to a lower index; from then on the service also saves the current index (under `saveKey + ".position"`) and a new session resumes there, so a looping game does not restart at its last level every launch. From then on a level-select replay moves that point too, since it is where the player is. Levels added later in an update are reached when the loop gets past the old last level. To start over, call `ResetProgress()`, which clears both keys; a loop position left without its frontier, or past it, is ignored.
 - **Lives/energy gates and pre-level interstitials:** override `AppFlowBase.OnBeforeLevelStartAsync(levelIndex)` — it runs inside the transition lock before every level entry the base initiates (the Play/Retry verbs and boot-resume); return `false` to veto the start (e.g. out of lives → show the refill popup and return `false`). No verb overriding needed.
 - **Post-level flows (interstitial, reward grant, autosave):** override `AppFlowBase.OnAfterLevelEndAsync(result)` — it runs right after the synchronous `OnGameEnded` hook on every game end.
 - **Game services:** override `AppFlowBase.RegisterServices(AppContext context)` to `context.Register<T>(...)` your own services (analytics, ads, IAP, ...), then resolve them elsewhere with `context.Get<T>()`/`context.TryGet<T>()`.

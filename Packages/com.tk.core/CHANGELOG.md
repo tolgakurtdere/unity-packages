@@ -5,6 +5,56 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - 2026-12-10
+
+Fixes from the code review of 2026-12-09 (findings 1 to 6). Minor version: a silenced release
+build now logs errors and exceptions, and a looping game now resumes where its loop is. Plan:
+`docs/plans/2026-12-10-tk-core-v0.11.md`.
+
+### Fixed
+
+- **A popup appears at `Time.timeScale = 0`.** `DefaultPopupTransition` advanced on scaled time,
+  so a pause screen's popup stayed invisible and its show never completed. It runs on unscaled
+  time now, like the transition curtain.
+- **A show during a hide leaves the popup shown.** A popup shown again while its hide animation
+  ran was deactivated when that animation ended, with `IsShown` still true, so every later show
+  was a no-op. A show or hide overtaken by a later one now stops where it is, and clicks stay
+  blocked until the later one ends.
+- **The popup queue moves on when a queued popup has closed, by `ClosePopup` or by its own
+  `SetActivationStateAsync(false)`.** Only `ClosePopup` advanced it, so a queued popup hidden
+  directly stalled every popup behind it. The queue now moves on from the popup's own hide, once
+  it has fully closed, so the next popup never enters while the last one is still closing, and a
+  popup queued twice (a double tap) shows again for its second turn. A popup destroyed while
+  queued still waits for the next enqueue, as before.
+- **A silenced release build keeps errors and exceptions.** `LogPolicy` set
+  `Debug.unityLogger.logEnabled = false`, so exceptions the package catches and reports (for
+  example in `NavigationGate`) left no trace, for crash reporters either. It now sets
+  `filterLogType = LogType.Error`: logs, warnings and asserts are dropped, errors and exceptions go
+  through. The deprecated `AppBootstrapper.disableLogsInReleaseBuilds` fallback does the same. A
+  runtime toggle that restored logs with `logEnabled = true` now needs `filterLogType = LogType.Log`.
+- **A looping game resumes where its loop is.** With the default wrap policy only the frontier was
+  saved, so after the last level every launch started at the last level again. Once an advance has
+  wrapped to a lower index, `LevelProgressService` also saves the current index and resumes there.
+  The clamp policy, and any game before its first wrap, resume at the frontier as before. A loop
+  position left without its frontier, or past it (a progress reset by deleting the key), is ignored.
+- **The DOTween and PrimeTween popup transition samples run on unscaled time** too.
+- The README's install pin pointed at 0.8.0.
+
+### Added
+
+- `LevelProgressService.ResetProgress()`: starts the progression over, clearing the frontier and
+  the loop position.
+- `UIBase.OnUIHidden()` (protected virtual): called once a hide has finished. `PopupBase` uses it
+  to move the popup queue on.
+- `StartupSettings.ApplyLogPolicy(ILogger, LogPolicy, bool isTestBuild, bool isPlayerBuild)`, the
+  log step of `Apply`, public so a test can drive it with a logger of its own.
+- A PlayMode test assembly, `TK.Core.PlayModeTests`, for the popup transition on real frames.
+
+### Changed
+
+- `ISaveSystem.DeleteAll` and `PlayerPrefsJsonSaveSystem.DeleteAll` document what the PlayerPrefs
+  implementation does: it deletes every PlayerPrefs key, other plugins' and SDKs' included.
+
 ## [0.10.0] - 2026-11-07
 
 A pool for views that a screen rebuilds as a set. PuzzleHub (game-puzzles) keeps its boards' cells

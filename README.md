@@ -6,7 +6,7 @@ Personal, reusable Unity packages — game-agnostic systems extracted into insta
 
 | Package | Version | Min Unity | Description | Docs |
 | --- | --- | --- | --- | --- |
-| `com.tk.core` | 0.10.0 | 6000.0+ | Reusable core systems: save system, UI framework (layouts, popups, navigation stack, sliding tab bar, busy overlay, transition curtain, safe area fitter), app flow with level progression, startup settings (frame rate / sleep timeout / log policy applied before the splash screen), and utilities. Modules are usable à la carte via separate asmdefs. | [README](Packages/com.tk.core/README.md) |
+| `com.tk.core` | 0.11.0 | 6000.0+ | Reusable core systems: save system, UI framework (layouts, popups, navigation stack, sliding tab bar, busy overlay, transition curtain, safe area fitter), app flow with level progression, startup settings (frame rate / sleep timeout / log policy applied before the splash screen), and utilities. Modules are usable à la carte via separate asmdefs. | [README](Packages/com.tk.core/README.md) |
 | `com.tk.iap` | 0.1.3 | 6000.0+ | In-app purchasing framework wrapping Unity IAP v5: string-key catalog, item-handler composition, entitlements, idempotent purchase application, drop-in UI. Requires `com.tk.core`. | [README](Packages/com.tk.iap/README.md) |
 | `com.tk.ads` | 0.2.0 | 6000.0+ | Ads framework wrapping AppLovin MAX mediation: banner/interstitial/rewarded with testable policy layer (pacing, intent-based banner, reward latching) and analytics/remote-config seams. Standalone (no dependency on other `com.tk.*` packages); needs the AppLovin MAX + OpenUPM scoped registries. | [README](Packages/com.tk.ads/README.md) |
 | `com.tk.remoteconfig` | 0.1.0 | 6000.0+ | Backend-agnostic remote-config façade: typed parameters with defaults, safety gates, editor overrides, and runtime refresh — feeds the IAP/Ads resolver seams from any backend. Standalone (no dependency on other `com.tk.*` packages); no scoped registries needed. | [README](Packages/com.tk.remoteconfig/README.md) |
@@ -33,7 +33,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.core
 Pinned to a version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.core#com.tk.core/0.10.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.core#com.tk.core/0.11.0
 ```
 
 **com.tk.iap** — requires `com.tk.core` installed first (it depends on `TK.Core.Save`'s
@@ -173,7 +173,7 @@ Pinning to a tag is recommended for anything beyond local experimentation, since
 
 Each package is versioned and tagged independently. Tags follow the format `<package-name>/<version>`:
 
-- `com.tk.core/0.10.0`
+- `com.tk.core/0.11.0`
 - `com.tk.iap/0.1.3`
 - `com.tk.ads/0.2.0`
 - `com.tk.remoteconfig/0.1.0`
@@ -191,4 +191,4 @@ Check each package's `package.json` for its current version, and the repo's tags
 
 The repo root is a Unity **6000.3** host project used to develop and test the packages. The packages themselves are embedded under `Packages/` (`Packages/com.tk.core`, `Packages/com.tk.iap`, `Packages/com.tk.ads`, `Packages/com.tk.remoteconfig`, `Packages/com.tk.analytics`, `Packages/com.tk.notification`, `Packages/com.tk.localization`, `Packages/com.tk.audio`, `Packages/com.tk.haptics`, `Packages/com.tk.energy`, `Packages/com.tk.toolbar`), so changes are edited in place and picked up immediately by the host project.
 
-Tests live inside `com.tk.core`, `com.tk.iap`, `com.tk.ads`, `com.tk.remoteconfig`, `com.tk.analytics`, `com.tk.notification`, `com.tk.localization`, `com.tk.audio`, `com.tk.haptics`, and `com.tk.energy`, and run via the Unity **Test Runner** (EditMode; `com.tk.audio` also has PlayMode tests). Open `Window → General → Test Runner` in the host project to run them.
+Tests live inside `com.tk.core`, `com.tk.iap`, `com.tk.ads`, `com.tk.remoteconfig`, `com.tk.analytics`, `com.tk.notification`, `com.tk.localization`, `com.tk.audio`, `com.tk.haptics`, and `com.tk.energy`, and run via the Unity **Test Runner** (EditMode; `com.tk.core` and `com.tk.audio` also have PlayMode tests). Open `Window → General → Test Runner` in the host project to run them.
