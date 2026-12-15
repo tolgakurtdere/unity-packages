@@ -22,6 +22,7 @@ namespace TK.IAP.Tests
         // ── Scripting knobs ──
         public bool FailConnect;
         public bool ThrowOnConnect;
+        public bool ThrowOnFetchProducts;
         public int FailProductFetchTimes;                 // fail the first N FetchProducts calls
         public bool FailNextFetchPurchases;               // fail the next FetchPurchases call, then reset
         public readonly List<StoreProduct> Products = new();
@@ -41,9 +42,11 @@ namespace TK.IAP.Tests
         public readonly List<PendingPurchase> ConfirmCalls = new();
         public int FetchPurchasesCalls;
         public int FetchProductsCalls;
+        public int ConnectCalls;
 
         public Task ConnectAsync()
         {
+            ConnectCalls++;
             if (ThrowOnConnect) throw new InvalidOperationException("fake: connect exploded");
             if (FailConnect) ConnectionFailed?.Invoke("fake: connect failed");
             else Connected?.Invoke();
@@ -53,6 +56,7 @@ namespace TK.IAP.Tests
         public void FetchProducts(IReadOnlyList<StoreProductDefinition> definitions)
         {
             FetchProductsCalls++;
+            if (ThrowOnFetchProducts) throw new InvalidOperationException("fake: fetch products exploded");
             if (FailProductFetchTimes > 0)
             {
                 FailProductFetchTimes--;

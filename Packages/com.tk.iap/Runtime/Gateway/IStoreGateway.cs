@@ -28,6 +28,13 @@ namespace TK.IAP
         /// <summary>Purchase-history fetch failed (network/store). Restore flows use this to complete with failure.</summary>
         event Action<string> PurchasesFetchFailed;
 
+        /// <summary>
+        /// Connects to the store, raising Connected or ConnectionFailed. May be called again after a
+        /// failed connection (IapService retries a failed init): connect again without subscribing
+        /// to the store's events a second time. On a retry after only the product fetch failed,
+        /// IapService calls FetchProducts without ConnectAsync, so raise ConnectionFailed when the
+        /// connection is lost; otherwise the retry only fetches again.
+        /// </summary>
         Task ConnectAsync();
         void FetchProducts(IReadOnlyList<StoreProductDefinition> definitions);
         void FetchPurchases();

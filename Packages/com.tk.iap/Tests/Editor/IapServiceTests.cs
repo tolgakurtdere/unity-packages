@@ -178,6 +178,195 @@ namespace TK.IAP.Tests
             Assert.IsFalse(info.IsRestore);
         }
 
+        // ── Retrying a failed initialization ──
+
+        [Test]
+        public void AFailedConnection_RetriedOnline_ReachesInitialized()
+        {
+            var gateway = new FakeStoreGateway { FailConnect = true };
+            var catalog = MakeCatalog(Entry("pack1", "store.pack1", ProductType.Consumable, Item("coins", 300)));
+            var svc = NewService(catalog, gateway, new FakeSaveSystem(), isApple: false);
+            var initialized = 0;
+            var initFailed = 0;
+            svc.Initialized += () => initialized++;
+            svc.InitFailed += () => initFailed++;
+
+            LogAssert.Expect(LogType.Error, new Regex("Store connection failed"));
+            svc.InitializeAsync().Wait();
+            Assert.AreEqual(IapInitState.Failed, svc.State);
+
+            gateway.FailConnect = false;
+            svc.InitializeAsync().Wait();
+
+            Assert.AreEqual(IapInitState.Initialized, svc.State);
+            Assert.AreEqual(1, initialized);
+            Assert.AreEqual(1, initFailed);
+            Assert.AreEqual(2, gateway.ConnectCalls);
+            Assert.AreEqual(1, gateway.FetchProductsCalls);
+            Assert.AreEqual(1, gateway.FetchPurchasesCalls);
+        }
+
+        [Test]
+        public void ARetryFromInsideInitFailed_IsRefused_AndALaterRetryWorks()
+        {
+            var gateway = new FakeStoreGateway { FailConnect = true };
+            var catalog = MakeCatalog(Entry("pack1", "store.pack1", ProductType.Consumable, Item("coins", 300)));
+            var svc = NewService(catalog, gateway, new FakeSaveSystem(), isApple: false);
+            var initFailed = 0;
+            svc.InitFailed += () =>
+            {
+                initFailed++;
+                svc.InitializeAsync().Wait();
+            };
+
+            LogAssert.Expect(LogType.Error, new Regex("Store connection failed"));
+            LogAssert.Expect(LogType.Error, new Regex("from inside InitFailed"));
+            svc.InitializeAsync().Wait();
+
+            Assert.AreEqual(IapInitState.Failed, svc.State);
+            Assert.AreEqual(1, initFailed);
+            Assert.AreEqual(1, gateway.ConnectCalls);
+
+            gateway.FailConnect = false;
+            svc.InitializeAsync().Wait();
+            Assert.AreEqual(IapInitState.Initialized, svc.State);
+        }
+
+        [Test]
+        public void AFetchThatThrowsOnRetry_EndsTheAttemptFailed()
+        {
+            var gateway = new FakeStoreGateway { ThrowOnFetchProducts = true };
+            var catalog = MakeCatalog(Entry("pack1", "store.pack1", ProductType.Consumable, Item("coins", 300)));
+            var svc = NewService(catalog, gateway, new FakeSaveSystem(), isApple: false);
+            var initFailed = 0;
+            svc.InitFailed += () => initFailed++;
+
+            LogAssert.Expect(LogType.Exception, new Regex("fetch products exploded"));
+            svc.InitializeAsync().Wait();
+            LogAssert.Expect(LogType.Exception, new Regex("fetch products exploded"));
+            svc.InitializeAsync().Wait();
+
+            Assert.AreEqual(IapInitState.Failed, svc.State);
+            Assert.AreEqual(2, initFailed);
+
+            gateway.ThrowOnFetchProducts = false;
+            svc.InitializeAsync().Wait();
+            Assert.AreEqual(IapInitState.Initialized, svc.State);
+        }
+
+        [Test]
+        public void InitializeAsync_WhileInitializing_StartsNoNewAttempt()
+        {
+            var gateway = new FakeStoreGateway { FailProductFetchTimes = 1 };
+            var catalog = MakeCatalog(Entry("pack1", "store.pack1", ProductType.Consumable, Item("coins", 300)));
+            var svc = NewService(catalog, gateway, new FakeSaveSystem(), isApple: false, fetchAttempts: 2,
+                retryDelay: TimeSpan.FromSeconds(30));
+
+            LogAssert.Expect(LogType.Warning, new Regex("Products fetch failed"));
+            svc.InitializeAsync().Wait();
+            Assert.AreEqual(IapInitState.Initializing, svc.State, "the second fetch waits out its delay");
+
+            svc.InitializeAsync().Wait();
+
+            Assert.AreEqual(1, gateway.ConnectCalls);
+            Assert.AreEqual(1, gateway.FetchProductsCalls);
+        }
+
+        [Test]
+        public void AFailedProductFetch_IsRetriedWithoutReconnecting()
+        {
+            var gateway = new FakeStoreGateway { FailProductFetchTimes = 1 };
+            var catalog = MakeCatalog(Entry("pack1", "store.pack1", ProductType.Consumable, Item("coins", 300)));
+            var svc = NewService(catalog, gateway, new FakeSaveSystem(), isApple: false, fetchAttempts: 1);
+
+            LogAssert.Expect(LogType.Warning, new Regex("Products fetch failed"));
+            svc.InitializeAsync().Wait();
+            Assert.AreEqual(IapInitState.Failed, svc.State);
+
+            svc.InitializeAsync().Wait();
+
+            Assert.AreEqual(IapInitState.Initialized, svc.State);
+            Assert.AreEqual(1, gateway.ConnectCalls);
+            Assert.AreEqual(2, gateway.FetchProductsCalls);
+            Assert.AreEqual(1, gateway.FetchPurchasesCalls);
+        }
+
+        [Test]
+        public void ARetry_GetsAFullSetOfProductFetchAttempts()
+        {
+            var gateway = new FakeStoreGateway { FailProductFetchTimes = 3 };
+            var catalog = MakeCatalog(Entry("pack1", "store.pack1", ProductType.Consumable, Item("coins", 300)));
+            var svc = NewService(catalog, gateway, new FakeSaveSystem(), isApple: false, fetchAttempts: 2, retryDelay: TimeSpan.Zero);
+
+            LogAssert.Expect(LogType.Warning, new Regex("Products fetch failed"));
+            LogAssert.Expect(LogType.Warning, new Regex("Products fetch failed"));
+            svc.InitializeAsync().Wait();
+            Assert.AreEqual(IapInitState.Failed, svc.State);
+
+            LogAssert.Expect(LogType.Warning, new Regex("Products fetch failed"));
+            svc.InitializeAsync().Wait();
+
+            Assert.AreEqual(IapInitState.Initialized, svc.State);
+            Assert.AreEqual(4, gateway.FetchProductsCalls);
+        }
+
+        [Test]
+        public void AConnectionDropAfterAFailedFetch_ReconnectsOnRetry()
+        {
+            var gateway = new FakeStoreGateway { FailProductFetchTimes = 1 };
+            var catalog = MakeCatalog(Entry("pack1", "store.pack1", ProductType.Consumable, Item("coins", 300)));
+            var svc = NewService(catalog, gateway, new FakeSaveSystem(), isApple: false, fetchAttempts: 1);
+
+            LogAssert.Expect(LogType.Warning, new Regex("Products fetch failed"));
+            svc.InitializeAsync().Wait();
+            gateway.DeliverConnectionFailed();
+
+            svc.InitializeAsync().Wait();
+
+            Assert.AreEqual(IapInitState.Initialized, svc.State);
+            Assert.AreEqual(2, gateway.ConnectCalls);
+        }
+
+        [Test]
+        public void APurchaseAfterARetry_IsGrantedAndConfirmedOnce()
+        {
+            var gateway = new FakeStoreGateway { FailConnect = true };
+            var catalog = MakeCatalog(Entry("pack1", "store.pack1", ProductType.Consumable, Item("coins", 300)));
+            var svc = NewService(catalog, gateway, new FakeSaveSystem(), isApple: false);
+            var granted = new List<int>();
+            svc.RegisterItemHandler("coins", (amount, _) => granted.Add(amount));
+
+            LogAssert.Expect(LogType.Error, new Regex("Store connection failed"));
+            svc.InitializeAsync().Wait();
+            gateway.FailConnect = false;
+            svc.InitializeAsync().Wait();
+
+            var purchased = new List<string>();
+            svc.ProductPurchased += id => purchased.Add(id);
+            svc.Purchase("pack1");
+
+            CollectionAssert.AreEqual(new[] { 300 }, granted);
+            Assert.AreEqual(1, gateway.ConfirmCalls.Count);
+            CollectionAssert.AreEqual(new[] { "pack1" }, purchased);
+        }
+
+        [Test]
+        public void InitializeAsync_WhenInitialized_StartsNoNewAttempt()
+        {
+            var gateway = new FakeStoreGateway();
+            var catalog = MakeCatalog(Entry("pack1", "store.pack1", ProductType.Consumable, Item("coins", 300)));
+            var svc = NewService(catalog, gateway, new FakeSaveSystem(), isApple: false);
+            var initialized = 0;
+            svc.Initialized += () => initialized++;
+
+            svc.InitializeAsync().Wait();
+            svc.InitializeAsync().Wait();
+
+            Assert.AreEqual(1, initialized);
+            Assert.AreEqual(1, gateway.ConnectCalls);
+            Assert.AreEqual(1, gateway.FetchProductsCalls);
+        }
+
         [Test]
         public void ADeferredPurchase_RaisesPurchaseDeferred_AndGrantsNothing()
         {

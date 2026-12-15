@@ -32,7 +32,11 @@ namespace TK.IAP
 
         public Task ConnectAsync()
         {
-            _controller = UnityIAPServices.StoreController();
+            // A retry after a failed connection only connects again on the same controller, whose events
+            // are subscribed once (Unity IAP starts a new request once the previous one has ended).
+            if (_controller != null) return ConnectCoreAsync();
+
+            var controller = UnityIAPServices.StoreController();
 
             // true (v5's own default) is required: on Google, a fetched-but-unconfirmed order
             // (e.g. app crashed after purchase but before confirm, or a session where no item
@@ -42,19 +46,22 @@ namespace TK.IAP
             // redelivery per session (a transaction already processed this session is not
             // re-raised). Apple has no equivalent flag: it re-delivers unfinished transactions
             // to the app independently of this setting.
-            _controller.ProcessPendingOrdersOnPurchasesFetched(true);
-            _controller.SetStoreReconnectionRetryPolicyOnDisconnection(new ExponentialBackOffRetryPolicy(1000, 60000, 2F));
+            controller.ProcessPendingOrdersOnPurchasesFetched(true);
+            controller.SetStoreReconnectionRetryPolicyOnDisconnection(new ExponentialBackOffRetryPolicy(1000, 60000, 2F));
 
             // Subscribe before Connect() so no early callback (e.g. an immediate disconnect) is missed.
-            _controller.OnStoreDisconnected += OnStoreDisconnected;
-            _controller.OnProductsFetched += OnProductsFetchedInternal;
-            _controller.OnProductsFetchFailed += OnProductsFetchFailedInternal;
-            _controller.OnPurchasePending += OnPurchasePendingInternal;
-            _controller.OnPurchaseFailed += OnPurchaseFailedInternal;
-            _controller.OnPurchaseConfirmed += OnPurchaseConfirmedInternal;
-            _controller.OnPurchasesFetched += OnPurchasesFetchedInternal;
-            _controller.OnPurchasesFetchFailed += OnPurchasesFetchFailedInternal;
-            _controller.OnPurchaseDeferred += OnPurchaseDeferredInternal;
+            controller.OnStoreDisconnected += OnStoreDisconnected;
+            controller.OnProductsFetched += OnProductsFetchedInternal;
+            controller.OnProductsFetchFailed += OnProductsFetchFailedInternal;
+            controller.OnPurchasePending += OnPurchasePendingInternal;
+            controller.OnPurchaseFailed += OnPurchaseFailedInternal;
+            controller.OnPurchaseConfirmed += OnPurchaseConfirmedInternal;
+            controller.OnPurchasesFetched += OnPurchasesFetchedInternal;
+            controller.OnPurchasesFetchFailed += OnPurchasesFetchFailedInternal;
+            controller.OnPurchaseDeferred += OnPurchaseDeferredInternal;
+
+            // Set last: a throw above leaves the field null, so a later call sets everything up again.
+            _controller = controller;
 
             return ConnectCoreAsync();
         }

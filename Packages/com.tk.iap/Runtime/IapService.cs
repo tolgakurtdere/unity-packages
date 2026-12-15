@@ -59,8 +59,8 @@ namespace TK.IAP
     /// store unless applying it to the game succeeded), restore flows, and idempotency.
     /// Item meaning is the game's: register handlers per item type before InitializeAsync.
     /// Main-thread only.
-    /// One service per gateway instance: to retry after a Failed init, construct a fresh service
-    /// AND a fresh gateway (event subscriptions are never removed).
+    /// One service per gateway instance. After a Failed init, call InitializeAsync again to retry on
+    /// the same service and gateway (e.g. when the app returns to the foreground).
     /// </summary>
     public sealed class IapService
     {
@@ -106,6 +106,9 @@ namespace TK.IAP
         private bool _restoreRequested;   // Apple: user tapped Restore; gates history application
         private int _productFetchAttemptsLeft;
         private Task _initTask;
+        private bool _subscribed;
+        private bool _connected;   // the gateway connected and has not reported a drop since
+        private bool _raisingInitFailed;
 
         public IapService(IapCatalog catalog, ISaveSystem save, IapOptions options = null)
         {
@@ -143,15 +146,29 @@ namespace TK.IAP
                 Debug.LogError($"[IapService] Item handler for '{itemType}' is already registered.");
         }
 
+        /// <summary>
+        /// Connects to the store and fetches products. The task completes once the attempt is under way
+        /// (connected, or products requested), not when it ends: watch <see cref="State"/>,
+        /// <see cref="Initialized"/> and <see cref="InitFailed"/>. While Initializing or Initialized, a
+        /// call starts nothing new. After Failed (e.g. the player started offline), it starts a new
+        /// attempt on the same service and gateway: products are fetched again, and the store is
+        /// reconnected only if the failed attempt never connected or the gateway reported a drop since.
+        /// Each attempt raises Initialized or InitFailed once. Do not retry from inside an InitFailed
+        /// handler (the store may still be finishing the failed attempt); such a call is refused with an
+        /// error. Retry later, for example when the app returns to the foreground.
+        /// </summary>
         public async Task InitializeAsync()
         {
-            if (_initTask != null)
+            if (_raisingInitFailed)
             {
-                await _initTask;
+                Debug.LogError("[IapService] InitializeAsync called from inside InitFailed — ignored. Retry later " +
+                               "(e.g. on the next frame or when the app returns to the foreground).");
                 return;
             }
 
-            _initTask = InitializeInternalAsync();
+            if (_initTask == null || State == IapInitState.Failed)
+                _initTask = InitializeInternalAsync();
+
             await _initTask;
         }
 
@@ -159,6 +176,41 @@ namespace TK.IAP
         {
             State = IapInitState.Initializing;
             _productFetchAttemptsLeft = Mathf.Max(1, _options.ProductFetchAttempts);
+            SubscribeOnce();
+
+            try
+            {
+                if (_connected)
+                    // Only the product fetch failed last time: the store is still connected.
+                    _gateway.FetchProducts(Catalog.BuildDefinitions(_isApplePlatform));
+                else
+                    await _gateway.ConnectAsync();
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                State = IapInitState.Failed;
+                RaiseInitFailed();
+            }
+        }
+
+        private void RaiseInitFailed()
+        {
+            _raisingInitFailed = true;
+            try
+            {
+                InitFailed?.Invoke();
+            }
+            finally
+            {
+                _raisingInitFailed = false;
+            }
+        }
+
+        private void SubscribeOnce()
+        {
+            if (_subscribed) return;
+            _subscribed = true;
 
             _gateway.Connected += OnConnected;
             _gateway.ConnectionFailed += OnConnectionFailed;
@@ -169,17 +221,6 @@ namespace TK.IAP
             _gateway.PurchaseDeferred += OnPurchaseDeferred;
             _gateway.PurchasesFetched += OnPurchasesFetched;
             _gateway.PurchasesFetchFailed += OnPurchasesFetchFailed;
-
-            try
-            {
-                await _gateway.ConnectAsync();
-            }
-            catch (Exception exception)
-            {
-                Debug.LogException(exception);
-                State = IapInitState.Failed;
-                InitFailed?.Invoke();
-            }
         }
 
         private void OnPurchasesFetchFailed(string message)
@@ -194,18 +235,20 @@ namespace TK.IAP
 
         private void OnConnected()
         {
+            _connected = true;
             _gateway.FetchProducts(Catalog.BuildDefinitions(_isApplePlatform));
         }
 
         private void OnConnectionFailed(string message)
         {
+            _connected = false;
             // Only relevant while initializing: a custom gateway firing this mid-session
             // must not flip an Initialized service to Failed (v5 auto-reconnects underneath).
             if (State != IapInitState.Initializing) return;
 
             Debug.LogError($"[IapService] Store connection failed: {message}");
             State = IapInitState.Failed;
-            InitFailed?.Invoke();
+            RaiseInitFailed();
         }
 
         private void OnProductsFetched(IReadOnlyList<StoreProduct> products)
@@ -232,7 +275,7 @@ namespace TK.IAP
             if (_productFetchAttemptsLeft <= 0)
             {
                 State = IapInitState.Failed;
-                InitFailed?.Invoke();
+                RaiseInitFailed();
                 return;
             }
 
@@ -247,7 +290,7 @@ namespace TK.IAP
             {
                 Debug.LogException(exception);
                 State = IapInitState.Failed;
-                InitFailed?.Invoke();
+                RaiseInitFailed();
             }
         }
 
