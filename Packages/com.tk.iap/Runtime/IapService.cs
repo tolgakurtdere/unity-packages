@@ -75,10 +75,23 @@ namespace TK.IAP
 
         public event Action Initialized;
         public event Action InitFailed;
-        /// <summary>Raised after a purchase is applied AND confirmed. Parameter: catalog id.</summary>
+        /// <summary>
+        /// Raised after a purchase is applied AND confirmed. Parameter: catalog id. May be raised again
+        /// for the same transaction when the store delivers it twice; its items are applied only once.
+        /// </summary>
         public event Action<string> ProductPurchased;
         /// <summary>Parameters: catalog id (or store id if unknown), failure reason.</summary>
         public event Action<string, string> PurchaseFailed;
+        /// <summary>
+        /// Raised when the store reports a purchase whose payment is not settled yet (Google Play's
+        /// pending payments, Apple's Ask to Buy). Parameter: catalog id (or store id if unknown).
+        /// Nothing is granted: once the payment clears, the purchase is applied and
+        /// <see cref="ProductPurchased"/> follows at any time, possibly during another purchase or in a
+        /// later session, so correlate by id. Never raised from a purchases fetch, so a payment still
+        /// unsettled at startup is not announced. A payment that never clears raises nothing more,
+        /// except on StoreKit 1 (below iOS 15), where a declined Ask to Buy arrives as PurchaseFailed.
+        /// </summary>
+        public event Action<string> PurchaseDeferred;
         public event Action<bool> RestoreCompleted;
 
         private readonly ISaveSystem _save;
@@ -153,6 +166,7 @@ namespace TK.IAP
             _gateway.ProductsFetchFailed += OnProductsFetchFailed;
             _gateway.PurchasePending += OnPurchasePending;
             _gateway.PurchaseFailed += OnPurchaseFailed;
+            _gateway.PurchaseDeferred += OnPurchaseDeferred;
             _gateway.PurchasesFetched += OnPurchasesFetched;
             _gateway.PurchasesFetchFailed += OnPurchasesFetchFailed;
 
@@ -330,6 +344,13 @@ namespace TK.IAP
             Debug.LogWarning($"[IapService] Purchase failed for '{id}': {failed.Reason}");
             PurchaseFailed?.Invoke(id, failed.Reason);
             SafeReport(r => r.OnPurchaseFailed(id, failed.Reason));
+        }
+
+        private void OnPurchaseDeferred(string storeId)
+        {
+            var id = FindEntryByStoreId(storeId)?.id ?? storeId;
+            Debug.Log($"[IapService] Purchase of '{id}' deferred: awaiting payment or approval; it is applied when it clears.");
+            PurchaseDeferred?.Invoke(id);
         }
 
         // ── History (auto-restore on Google / requested restore on Apple / ownership sync) ──

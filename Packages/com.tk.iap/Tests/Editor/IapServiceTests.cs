@@ -179,6 +179,74 @@ namespace TK.IAP.Tests
         }
 
         [Test]
+        public void ADeferredPurchase_RaisesPurchaseDeferred_AndGrantsNothing()
+        {
+            var gateway = new FakeStoreGateway { AutoDeliverPendingOnPurchase = false };
+            var catalog = MakeCatalog(Entry("pack1", "store.pack1", ProductType.Consumable, Item("coins", 300)));
+            var reporter = new RecordingReporter();
+            var svc = NewService(catalog, gateway, new FakeSaveSystem(), isApple: false, reporter: reporter);
+            var handlerCalls = 0;
+            svc.RegisterItemHandler("coins", (_, _) => handlerCalls++);
+            svc.InitializeAsync().Wait();
+
+            var deferred = new List<string>();
+            var purchased = new List<string>();
+            var failed = new List<string>();
+            svc.PurchaseDeferred += id => deferred.Add(id);
+            svc.ProductPurchased += id => purchased.Add(id);
+            svc.PurchaseFailed += (id, _) => failed.Add(id);
+
+            svc.Purchase("pack1");
+            gateway.DeliverDeferred("store.pack1");
+
+            CollectionAssert.AreEqual(new[] { "pack1" }, deferred);
+            Assert.AreEqual(0, handlerCalls);
+            Assert.AreEqual(0, gateway.ConfirmCalls.Count);
+            CollectionAssert.IsEmpty(purchased);
+            CollectionAssert.IsEmpty(failed);
+            CollectionAssert.IsEmpty(reporter.Confirmed);
+            CollectionAssert.IsEmpty(reporter.Failed);
+        }
+
+        [Test]
+        public void ADeferredPurchaseOfAnUnknownProduct_RaisesTheStoreId()
+        {
+            var gateway = new FakeStoreGateway();
+            var catalog = MakeCatalog(Entry("pack1", "store.pack1", ProductType.Consumable, Item("coins", 300)));
+            var svc = NewService(catalog, gateway, new FakeSaveSystem(), isApple: false);
+            svc.InitializeAsync().Wait();
+
+            var deferred = new List<string>();
+            svc.PurchaseDeferred += id => deferred.Add(id);
+
+            gateway.DeliverDeferred("store.other");
+
+            CollectionAssert.AreEqual(new[] { "store.other" }, deferred);
+        }
+
+        [Test]
+        public void ADeferredPurchase_ThatClearsLater_IsAppliedAndConfirmedOnce()
+        {
+            var gateway = new FakeStoreGateway { AutoDeliverPendingOnPurchase = false };
+            var catalog = MakeCatalog(Entry("pack1", "store.pack1", ProductType.Consumable, Item("coins", 300)));
+            var svc = NewService(catalog, gateway, new FakeSaveSystem(), isApple: false);
+            var granted = new List<int>();
+            svc.RegisterItemHandler("coins", (amount, _) => granted.Add(amount));
+            svc.InitializeAsync().Wait();
+
+            var purchased = new List<string>();
+            svc.ProductPurchased += id => purchased.Add(id);
+
+            svc.Purchase("pack1");
+            gateway.DeliverDeferred("store.pack1");
+            gateway.DeliverPending("store.pack1");
+
+            CollectionAssert.AreEqual(new[] { 300 }, granted);
+            Assert.AreEqual(1, gateway.ConfirmCalls.Count);
+            CollectionAssert.AreEqual(new[] { "pack1" }, purchased);
+        }
+
+        [Test]
         public void Purchase_HandlerMissing_DoesNotConfirm_StaysPending()
         {
             var gateway = new FakeStoreGateway();

@@ -13,6 +13,7 @@ namespace TK.IAP.Tests
         public event Action<IReadOnlyList<StoreProduct>> ProductsFetched;
         public event Action<string> ProductsFetchFailed;
         public event Action<PendingPurchase> PurchasePending;
+        public event Action<string> PurchaseDeferred;
         public event Action<ConfirmedPurchase> PurchaseConfirmed;
         public event Action<FailedPurchase> PurchaseFailed;
         public event Action<IReadOnlyList<ConfirmedPurchase>> PurchasesFetched;
@@ -106,6 +107,9 @@ namespace TK.IAP.Tests
             PurchasePending?.Invoke(pending);
             return pending;
         }
+
+        /// <summary>Raises PurchaseDeferred (a payment not settled yet: Play's pending payments, Ask to Buy).</summary>
+        public void DeliverDeferred(string storeId) => PurchaseDeferred?.Invoke(storeId);
 
         public void DeliverFailure(string storeId, string reason = "fake: user cancelled")
             => PurchaseFailed?.Invoke(new FailedPurchase(storeId, reason));

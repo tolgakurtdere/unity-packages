@@ -21,6 +21,7 @@ namespace TK.IAP
         public event Action<IReadOnlyList<StoreProduct>> ProductsFetched;
         public event Action<string> ProductsFetchFailed;
         public event Action<PendingPurchase> PurchasePending;
+        public event Action<string> PurchaseDeferred;
         public event Action<ConfirmedPurchase> PurchaseConfirmed;
         public event Action<FailedPurchase> PurchaseFailed;
         public event Action<IReadOnlyList<ConfirmedPurchase>> PurchasesFetched;
@@ -130,13 +131,12 @@ namespace TK.IAP
         private void OnPurchasePendingInternal(PendingOrder order)
             => PurchasePending?.Invoke(new PendingPurchase(FirstProductId(order), order.Info.TransactionID, order));
 
-        // Registered so v5 stops warning on every Purchase() call ("IPurchaseService.Purchase
-        // called without a callback defined for IPurchaseService.OnPurchaseDeferred."). Deferred = approved-later
-        // flows (Ask to Buy, slow external payment): not a failure, and the store re-delivers the
-        // order via OnPurchasePending once approved, so the pending→apply→confirm contract already
-        // covers it — until then the only right action is to inform, not to grant.
+        // Deferred = a payment not settled yet (Google Play's pending payments, Ask to Buy): not a
+        // failure, and the store re-delivers the order via OnPurchasePending once it clears, so the
+        // pending→apply→confirm contract already covers the grant. Until then the only right action is
+        // to inform, not to grant. (Subscribing also stops v5 warning on every Purchase() call.)
         private void OnPurchaseDeferredInternal(DeferredOrder order)
-            => Debug.Log($"[TK.IAP] Purchase deferred, awaiting external approval (e.g. Ask to Buy): {FirstProductId(order)}");
+            => PurchaseDeferred?.Invoke(FirstProductId(order)); // IapService logs it
 
         private void OnPurchaseFailedInternal(FailedOrder order)
             => PurchaseFailed?.Invoke(new FailedPurchase(FirstProductId(order), order.FailureReason.ToString()));
