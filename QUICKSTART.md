@@ -137,7 +137,7 @@ don't need.
 **Install** (pinned):
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.iap#com.tk.iap/0.2.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.iap#com.tk.iap/0.2.1
 ```
 
 **Setup:** create a catalog — **Assets → Create → TK → IAP Catalog** — and fill in entries
@@ -161,8 +161,8 @@ Purchase buttons are drop-in: add `IapPurchaseButton` to a `Button`, set its `pr
 localized pricing from `IapService.Instance` and calls `Purchase` on click. Non-consumables double as
 entitlements — `IapService.Instance.Entitlements.Subscribe("remove_ads", …)`.
 
-**Gotcha:** one service per gateway — to retry a failed init, construct a **fresh** `IapService`
-(subscriptions are never removed). Put permanent grants (remove-ads) in **NonConsumable** products;
+**Gotcha:** keep one service and one gateway for the run; after a `Failed` init (the player started
+offline), call `InitializeAsync()` again, e.g. when the app returns to the foreground. Put permanent grants (remove-ads) in **NonConsumable** products;
 an entitlement bundled in a consumable is lost on reinstall. A payment not settled yet (Play's
 pending payments, Ask to Buy) raises `PurchaseDeferred`, not `ProductPurchased`: end the waiting flow
 there, and match the later `ProductPurchased` by id, since it can arrive during another purchase.
@@ -480,7 +480,7 @@ the one you need) — there's no cross-package hard dependency.
 
 Be clear-eyed about what has and hasn't run:
 
-- **Unit-tested pure logic:** 767 EditMode tests across the packages (policy, state machines, catalogs,
+- **Unit-tested pure logic:** 776 EditMode tests across the packages (policy, state machines, catalogs,
   parsing, RTL, selection, wall-clock regeneration), and 10 PlayMode tests of music playback and popup transitions, run green
   in the dev harness.
 - **Never run on a device / store / configured project:** the IAP store flow, real MAX ad delivery,

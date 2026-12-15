@@ -44,6 +44,7 @@ Some packages have only a plan: for those, the plan *is* the design record (a se
 | toolbar 0.1.1 + energy 0.1.1 (no project save on Play exit; clock-back docs) | — (plan is the design record) | [`plans/2026-12-10-tk-toolbar-energy-v0.1.1.md`](plans/2026-12-10-tk-toolbar-energy-v0.1.1.md) |
 | haptics 0.2.1 (iOS devices without haptics report it) | — (plan is the design record) | [`plans/2026-12-10-tk-haptics-v0.2.1.md`](plans/2026-12-10-tk-haptics-v0.2.1.md) |
 | iap 0.2.0 (an event for a deferred purchase) | — (plan is the design record) | [`plans/2026-12-15-tk-iap-v0.2.0.md`](plans/2026-12-15-tk-iap-v0.2.0.md) |
+| iap 0.2.1 (retry a failed initialization) | — (plan is the design record) | [`plans/2026-12-16-tk-iap-v0.2.1.md`](plans/2026-12-16-tk-iap-v0.2.1.md) |
 
 ## Dependency versions
 

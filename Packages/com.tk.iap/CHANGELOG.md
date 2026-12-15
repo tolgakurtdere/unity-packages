@@ -5,6 +5,32 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-16
+
+A failed initialization can be retried. Driver: game-puzzles (PuzzleHub 1.0.0), where a player who
+opened the game offline could not buy until the app restarted. Plan:
+`docs/plans/2026-12-16-tk-iap-v0.2.1.md`.
+
+### Fixed
+
+- **`InitializeAsync` after `Failed` starts a new attempt** on the same service and gateway. It used
+  to await the first, failed attempt again, so the store stayed unavailable for the rest of the run.
+  The retry fetches products again, and reconnects only if the failed attempt never connected or the
+  connection dropped since; each attempt resets the product-fetch attempts and raises `Initialized`
+  or `InitFailed` once. Gateway events are subscribed once, so a purchase after a retry is answered
+  once. While `Initializing` or `Initialized`, the call starts nothing new. A retry from inside an
+  `InitFailed` handler is refused with an error (the store may still be finishing the failed
+  attempt); retry later, e.g. when the app returns to the foreground.
+- **`UnityIapGateway.ConnectAsync` can be called again**: the controller is set up and its events
+  subscribed on the first call only; a later call connects again.
+- The README's advice to retry with a fresh service and a fresh gateway is gone: Unity IAP's
+  purchase services are shared, so a second gateway would receive every purchase too.
+
+### Changed
+
+- **Seam contract:** `IStoreGateway.ConnectAsync` may be called again after a failed connection.
+  Custom gateways must connect again without subscribing to the store's events a second time.
+
 ## [0.2.0] - 2026-12-15
 
 A purchase whose payment is not settled yet now answers the caller. Driver: game-puzzles' store

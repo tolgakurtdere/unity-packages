@@ -31,7 +31,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.iap
 Pinned to a released version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.iap#com.tk.iap/0.2.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.iap#com.tk.iap/0.2.1
 ```
 
 To see this package's EditMode tests in your own project's Test Runner, add
@@ -138,7 +138,7 @@ var iap = new IapService(catalog, new PlayerPrefsJsonSaveSystem(), options);
 
 ## Testing
 
-The package ships 59 EditMode tests (service state machine, catalog, entitlements, ledger, fake
+The package ships 68 EditMode tests (service state machine, catalog, entitlements, ledger, fake
 gateway) — add `"testables": ["com.tk.iap"]` to your project's manifest (see Install above) to run
 them from your own Test Runner. For manual/interactive testing, import the `IapDemo` sample: in the
 Editor, Unity IAP runs against Unity's built-in fake store, so purchases auto-succeed with no store
@@ -165,9 +165,15 @@ Before shipping, define matching products in each store console:
   crashed previous session; a handler registered after init started can miss them.
 - **Main-thread only.** `IapService` and `UnityIapGateway` are not thread-safe — call every method
   from Unity's main thread.
-- **One service per gateway.** To retry a `Failed` init, construct a **fresh** `IapService` AND a
-  **fresh** gateway — event subscriptions are never removed, so reusing either leaks handlers onto
-  a dead instance.
+- **Retry a `Failed` init on the same service.** If the player starts offline, init ends in
+  `Failed`; call `InitializeAsync()` again (for example when the app returns to the foreground) and
+  it starts a new attempt on the same service and gateway: products are fetched again, and the store
+  is reconnected only if it never connected or dropped since. While `Initializing` or `Initialized`
+  the call starts nothing new. Don't retry from inside an `InitFailed` handler (the store may still
+  be finishing the failed attempt; such a call is refused with an error). The returned task completes
+  once the attempt is under way, not when it ends: watch `State`, `Initialized` and `InitFailed`.
+  Keep one service and one gateway for the whole run: Unity IAP's purchase services are shared, so a
+  second gateway would receive every purchase too.
 - **Permanent entitlements belong in NonConsumable products.** An `entitlement` item bundled inside
   a *consumable* does NOT survive reinstall — store purchase history only restores NonConsumables,
   so the entitlement grant is lost on a fresh install even if the coins/consumable side gets
