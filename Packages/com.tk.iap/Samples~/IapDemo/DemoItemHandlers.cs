@@ -69,6 +69,7 @@ namespace TK.IAP.Samples.IapDemo
 
             _iap.ProductPurchased += id => Debug.Log($"[DemoItemHandlers] ProductPurchased: {id}");
             _iap.PurchaseFailed += (id, reason) => Debug.Log($"[DemoItemHandlers] PurchaseFailed: {id} ({reason})");
+            _iap.PurchaseDeferred += id => Debug.Log($"[DemoItemHandlers] PurchaseDeferred: {id} (granted when the payment clears)");
             _iap.RestoreCompleted += success => Debug.Log($"[DemoItemHandlers] RestoreCompleted: {success}");
 
             try

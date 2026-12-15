@@ -5,6 +5,35 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-15
+
+A purchase whose payment is not settled yet now answers the caller. Driver: game-puzzles' store
+release (PuzzleHub), whose Shop waits for each purchase to end. Plan:
+`docs/plans/2026-12-15-tk-iap-v0.2.0.md`.
+
+### Added
+
+- **`IapService.PurchaseDeferred`** (catalog id, or store id when unknown): raised when the store
+  reports a purchase whose payment is not settled yet, Unity IAP's `DeferredOrder` (Google Play's
+  pending payments, Apple's Ask to Buy). Nothing is granted, confirmed or reported then; when the
+  payment clears, the order arrives through the usual pending → apply → confirm and
+  `ProductPurchased` follows at any time, possibly during another purchase or in a later session, so
+  correlate by id. Never raised from a purchases fetch: Unity IAP caches a deferred order fetched at
+  startup without announcing it. On StoreKit 1 (below iOS 15) a declined Ask to Buy request arrives
+  later as `PurchaseFailed`.
+- README: `ProductPurchased` may repeat for a transaction the store delivers twice (the items are
+  applied once).
+
+### Changed (breaking)
+
+- **Seam: `IStoreGateway` gains `event Action<string> PurchaseDeferred`** (store id). Custom
+  gateways must declare it and raise it for an unsettled payment; `UnityIapGateway` raises it from
+  `OnPurchaseDeferred`, which it already logged (the log now comes from `IapService`).
+
+### Fixed
+
+- The README said the package ships 47 EditMode tests; it ships 59.
+
 ## [0.1.3] - 2026-12-10
 
 Fixes a double grant found by the code review of 2026-12-09. Plan:

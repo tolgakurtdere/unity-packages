@@ -27,7 +27,7 @@ Rule of thumb: **if it belongs on the Settings screen as a free on/off/volume th
 | --- | --- | --- |
 | `com.tk.core` | 0.11.0 | Utilities / Save / UI / App modules (à la carte asmdefs); sliding tab bar + animated presenter; startup settings (frame rate / sleep timeout / log policy) applied before the splash screen; transition curtain (`RunUnderCurtainAsync`) masking scene/state swaps, with a pre-covered boot door (`CoverCurtainInstantlyAsync`) for a single animated reveal at app start; `LoadLayoutAsync` (load, initialize, then show), one UI load per reference, a busy overlay that survives layout changes, unreadable saves kept under `<key>.corrupt`, `SafeAreaFitter` (a rect kept on the screen's safe area, edge by edge, with padding), and `ViewPool<T>` (views a screen rebuilds as a set, handed back in the same order); popups that appear at timeScale 0, survive a show during a hide and keep the queue moving, silenced release builds that keep errors, and looping level progress that resumes where the loop is |
 | `com.tk.toolbar` | 0.1.1 | Editor time-scale + configurable scene buttons |
-| `com.tk.iap` | 0.1.3 | AppLovin-independent; Unity IAP v5 wrapper (Unity IAP 5.4.0); deferred purchases (Ask to Buy) logged instead of warning; a product with several items is applied once, even when a handler is missing or throws, and an owned non-consumable bought again is not applied again |
+| `com.tk.iap` | 0.2.0 | AppLovin-independent; Unity IAP v5 wrapper (Unity IAP 5.4.0); deferred purchases (Play's pending payments, Ask to Buy) raise `PurchaseDeferred`; a product with several items is applied once, even when a handler is missing or throws, and an owned non-consumable bought again is not applied again |
 | `com.tk.ads` | 0.2.2 | AppLovin MAX mediation (banner/interstitial/rewarded) (AppLovin MAX 8.6.4); official no-network FakeAdsGateway for editor/test builds |
 | `com.tk.remoteconfig` | 0.1.0 | Backend-agnostic remote-config façade; feeds the IAP/Ads resolver seams (Firebase adapter as a sample) |
 | `com.tk.analytics` | 0.1.0 | Backend-agnostic analytics façade with consent gate + loss-free buffering; unifies the IAP/Ads monetization event stream (Firebase/Adjust adapters as samples) |
@@ -63,7 +63,7 @@ See the package README's "v2 reserves" section for the committed detail. Summary
 
 ### com.tk.iap
 - **Subscriptions / VIP / PlayPass** — v1 is Consumable + NonConsumable only; the catalog already carries `ProductType` (warns on Subscription) and `Entitlements` is generic, so subs can be added without an API break. Needs: subscription state/expiry tracking, store-diff on fetch, VIP = any-of-named-subs.
-- **`OnPurchaseDeferred` seam event** — surface Ask-to-Buy / deferred purchases to game UI ("awaiting approval"). 0.1.2 already subscribes and logs them (silencing v5's per-purchase warning); the grant path is covered because approved orders re-arrive as pending. A public event stays deferred until a game wants the UI.
+- ~~**`OnPurchaseDeferred` seam event**~~ — SHIPPED in 0.2.0 as `IapService.PurchaseDeferred` (driver: game-puzzles' store release). Still open: announcing a payment that is still unsettled at startup (Unity IAP caches such orders without raising `OnPurchaseDeferred`). Trigger: a game that wants a "payment pending" badge after a restart.
 - **Async item handlers** — for server-authoritative wallets (v1 handlers are synchronous by deliberate scope decision).
 - **Startup purchases-fetch retry** — Google ownership sync currently doesn't retry on a flaky first fetch.
 

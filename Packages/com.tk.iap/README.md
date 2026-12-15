@@ -31,7 +31,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.iap
 Pinned to a released version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.iap#com.tk.iap/0.1.3
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.iap#com.tk.iap/0.2.0
 ```
 
 To see this package's EditMode tests in your own project's Test Runner, add
@@ -74,6 +74,31 @@ back as a pending purchase or, for a non-consumable, through a restore. Two limi
 throws after it has changed the game's state runs again, so throw before you grant; and a purchase
 with no transaction id (Unity IAP always gives one; a custom gateway might not) keeps no record.
 
+**Deferred payments.** A purchase whose payment is not settled yet (Google Play's pending payments
+such as cash or slow card methods, Apple's Ask to Buy) raises `PurchaseDeferred` with the catalog id,
+not `ProductPurchased` or `PurchaseFailed`. Nothing is granted then. When the payment clears, the
+store delivers the order through the usual pending → apply → confirm and `ProductPurchased` follows,
+possibly in a later session. Use it to end a waiting purchase flow ("your pack arrives when the
+payment clears") and let the next purchase start, and keep these in mind:
+
+- **Correlate by id.** The cleared purchase's `ProductPurchased` can arrive at any time, including
+  while another purchase is in progress: on Google, Unity IAP fetches purchases on every return to
+  the app, which is exactly when the player comes back from the next purchase's dialog. A wait that
+  ends on any `ProductPurchased` can end on the wrong product.
+- **A payment that never clears** raises nothing more on Google and on StoreKit 2 (iOS 15 and later).
+  On StoreKit 1 (below iOS 15) a declined Ask to Buy request arrives later as `PurchaseFailed`.
+- **Not only after `Purchase()`.** It is never raised from a purchases fetch, so a payment still
+  unsettled at startup is not announced. It can come without a `Purchase()` call, though: an App
+  Store promoted purchase, or on Google a cancelled attempt to buy again a product whose earlier
+  payment is still pending (Unity IAP reports that cancel as deferred).
+- **`ProductPurchased` may repeat** for the same transaction when the store delivers it twice
+  (crash recovery, or a fetch and the purchase listener in the same session). The items are applied
+  only once; treat a repeat as a no-op in the UI.
+
+```csharp
+iap.PurchaseDeferred += id => shop.ShowPaymentPending(id);
+```
+
 ## Entitlements
 
 Non-consumable products double as entitlements keyed by their **catalog id**: purchasing (or
@@ -93,7 +118,9 @@ Three constructor-injected seams (all optional, via `IapOptions`) let you extend
 touching package code:
 
 - **`IStoreGateway`** — swap the store backend. Tests inject a fake; `UnityIapGateway` (Unity IAP
-  v5) is the default when `IapOptions.Gateway` is left `null`.
+  v5) is the default when `IapOptions.Gateway` is left `null`. A custom gateway raises
+  `PurchaseDeferred` (store id) for a payment not settled yet, as `UnityIapGateway` does from Unity
+  IAP's `OnPurchaseDeferred`.
 - **`IPurchaseReporter`** — analytics/backend reporting, called after a purchase is applied and
   confirmed. See the `IntegrationExamples` sample's `FirebaseReporterExample`.
 - **`IIapAmountResolver`** — override item amounts at read time (e.g. from remote config), consulted
@@ -111,7 +138,7 @@ var iap = new IapService(catalog, new PlayerPrefsJsonSaveSystem(), options);
 
 ## Testing
 
-The package ships 47 EditMode tests (service state machine, catalog, entitlements, ledger, fake
+The package ships 59 EditMode tests (service state machine, catalog, entitlements, ledger, fake
 gateway) — add `"testables": ["com.tk.iap"]` to your project's manifest (see Install above) to run
 them from your own Test Runner. For manual/interactive testing, import the `IapDemo` sample: in the
 Editor, Unity IAP runs against Unity's built-in fake store, so purchases auto-succeed with no store
