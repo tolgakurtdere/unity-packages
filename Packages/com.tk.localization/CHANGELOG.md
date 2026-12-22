@@ -5,6 +5,45 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-22
+
+### Added
+
+- **A change that can be awaited:** `SetLocaleAsync(string)` and `SetLocaleAsync(Locale)` end once the
+  language's tables are in, the choice is saved and `OnLocaleChanged` was raised. The answer is a
+  `LocaleChangeResult`: `Changed`, `NotAvailable`, `NotLoaded` (the language before is selected again) or
+  `Superseded` (a later change decides).
+- **The game's string tables:** `new LocaleService(persistence, "UI", "Dialogue")`. A change waits for these
+  tables and is `NotLoaded` where one is missing. Unity Localization's initialization succeeds even where a
+  table failed to load, so without them the service cannot see it.
+- **`FollowDeviceAsync()`** goes back to the device's language: it asks Unity's Locale Selectors again and
+  clears the saved choice. `FollowsDevice` says whether a choice is saved.
+
+### Changed
+
+- **`OnLocaleChanged` is raised when the new language's tables are in, and the choice is saved then.**
+  `SetLocale` raised it, and saved, before it returned, while the tables were still loading, so a handler that
+  read a string made Unity load the table in a blocking call. **Upgrading:** `SetLocale` still takes the same
+  arguments and answers the same, but code right after it can no longer count on the event or the save:
+  await `SetLocaleAsync`, or use the event. `Current` is the new locale at once, as before,
+  once Unity Localization is initialized and while no other change runs.
+- **A change that fails changes nothing.** It is logged, the language before is selected again, nothing is
+  saved and the event is not raised.
+- **A language whose tables failed at the start can be chosen again.** Unity ignores the choice of the locale it
+  has and answers with the load that failed; the service now makes it load again, and what is on screen follows.
+- **One change runs at a time.** Two in a row made Unity drop the first load and raised the event for both.
+  Now the last one asked for is kept and the event is raised once, for it.
+- **One language is loaded at a start.** `InitializeAsync` gives Unity the saved choice before Unity chooses;
+  until now Unity loaded the startup language first and the saved one after it. This needs `InitializeAsync`
+  to be the first thing that uses Unity Localization.
+- `InitializeAsync` returns `Task<LocaleChangeResult>` (it was `Task`); `await` works as before. A change asked
+  for during the start decides, and the start ends after it.
+- An exception in an `OnLocaleChanged` handler is logged and the other handlers still run; it used to reach the
+  caller of `SetLocale`.
+- **`ILocalePersistence.Save` may now be given null**, by `FollowDeviceAsync` alone: no choice is saved any
+  more, and `Load` must then answer null or empty. `PlayerPrefsLocalePersistence` does. A game with an
+  `ILocalePersistence` of its own must accept it before it calls `FollowDeviceAsync`.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added

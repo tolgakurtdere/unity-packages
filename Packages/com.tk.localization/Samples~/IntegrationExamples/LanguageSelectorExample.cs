@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.Localization;
 using UnityEngine.UI;
 
 namespace TK.Localization.Samples.IntegrationExamples
@@ -15,8 +16,8 @@ namespace TK.Localization.Samples.IntegrationExamples
     /// label) plus its parent container, then hand the same <see cref="LocaleService"/> you bootstrapped
     /// elsewhere via <see cref="SetService"/>. It lists <see cref="LocaleService.Available"/> (populated once
     /// <see cref="LocaleService.InitializeAsync"/> has run) and calls
-    /// <see cref="LocaleService.SetLocale(UnityEngine.Localization.Locale)"/> on click — which persists the
-    /// choice and raises <see cref="LocaleService.OnLocaleChanged"/>, so every <c>FontLocalizer</c> /
+    /// <see cref="LocaleService.SetLocaleAsync(UnityEngine.Localization.Locale)"/> on click — which loads the
+    /// language, persists the choice and raises <see cref="LocaleService.OnLocaleChanged"/>, so every <c>FontLocalizer</c> /
     /// <c>LocalizedTmpText</c> in the scene refreshes on its own.
     /// </summary>
     public sealed class LanguageSelectorExample : MonoBehaviour
@@ -61,8 +62,17 @@ namespace TK.Localization.Samples.IntegrationExamples
                 row.interactable = locale != current;
 
                 var captured = locale; // capture per-iteration for the closure
-                row.onClick.AddListener(() => _service.SetLocale(captured));
+                row.onClick.AddListener(() => Choose(captured));
             }
+        }
+
+        private async void Choose(Locale locale)
+        {
+            var result = await _service.SetLocaleAsync(locale);
+
+            // The language before is back. Superseded needs nothing: the player tapped another row meanwhile.
+            if (result == LocaleChangeResult.NotLoaded)
+                Debug.LogWarning($"[LanguageSelector] '{locale.LocaleName}' could not be loaded.");
         }
     }
 }

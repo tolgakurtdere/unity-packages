@@ -17,7 +17,7 @@ assets, and its own table-name / key conventions.
 | Font map | `Runtime/Fonts/LocaleFontMap.cs`, `LocaleFontInfo.cs` | `LocaleFontInfo` — one locale's TMP font + optional material + RTL flag (ScriptableObject). `LocaleFontMap` — locale→font map with a **mandatory Fallback**; `Resolve(locale)` returns the mapped font, else the **requested** locale's fallback chain, else Fallback — never null while Fallback is set. |
 | Font components | `Runtime/Fonts/FontLocalizer.cs`, `Runtime/Text/LocalizedTmpText.cs` | `FontLocalizer` — drop-on `TMP_Text` component that applies the locale font/material and re-applies on every locale change (font only). `LocalizedTmpText` — all-in-one: resolves a `LocalizedString`, writes it with the direction its content needs (RTL shaped and right-to-left), and swaps the font — no `LocalizeStringEvent` wiring needed. |
 | RTL | `Runtime/Rtl/RtlText.cs` (+ `Runtime/Rtl/` pipeline), `Runtime/Text/TmpRtl.cs` | `TmpRtl.SetText(text, value)` — writes a string to a `TMP_Text` with its direction: RTL content shaped and laid out right-to-left, anything else as is, left-to-right. `RtlText` — pure `IsRtl(string)` / `Fix(string)`, the shaping under it (glyph forms, tashkeel, ligatures, rich-text tags; LTR passes through). The pipeline is adapted from RTLTMPro (MIT; see `Third Party Notices.md`). |
-| Locale service | `Runtime/Locale/LocaleService.cs`, `LocaleSelection.cs`, `ILocalePersistence.cs`, `PlayerPrefsLocalePersistence.cs` | `LocaleService` — selection/persistence/init/events over Unity Localization; `IsRtl` via `CultureInfo` (no hardcoded code list). `ILocalePersistence` seam + `PlayerPrefsLocalePersistence` (game-provided key). `LocaleSelection.Choose` — pure saved→startup→first decision. |
+| Locale service | `Runtime/Locale/LocaleService.cs`, `LocaleChangeResult.cs`, `LocaleSelection.cs`, `ILocalePersistence.cs`, `PlayerPrefsLocalePersistence.cs` | `LocaleService` — selection/persistence/init/events over Unity Localization, with changes that can be awaited and a way back to the device's language; `IsRtl` via `CultureInfo` (no hardcoded code list). `ILocalePersistence` seam + `PlayerPrefsLocalePersistence` (game-provided key). `LocaleSelection.Choose` — pure saved→startup→first decision. |
 
 ## Install
 
@@ -30,14 +30,14 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localiz
 Pinned to a released version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.2.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.3.0
 ```
 
 Its dependencies — `com.unity.localization` and `com.unity.ugui` (which provides TextMeshPro in Unity 6) —
 are both on Unity's **default registry**, so there is **no scoped registry to add**; the git URL is all you
 need. This package ships the localization *mechanism* only — **the game sets up its own Unity Localization
 project**: the Localization Settings asset, Available Locales, String Table Collections, and the TMP font
-assets. To see this package's EditMode tests in your own project's Test Runner, add `"com.tk.localization"`
+assets. To see this package's tests in your own project's Test Runner, add `"com.tk.localization"`
 to your project's `Packages/manifest.json` `testables`.
 
 ## Quickstart
@@ -48,16 +48,17 @@ to your project's `Packages/manifest.json` `testables`.
    available):
 
    ```csharp
-   var service = new LocaleService(new PlayerPrefsLocalePersistence("your.game.localeCode"));
-   await service.InitializeAsync(); // waits for Localization init, then applies the chosen locale
+   // "UI": your String Table Collections, as many as you have
+   var service = new LocaleService(new PlayerPrefsLocalePersistence("your.game.localeCode"), "UI");
+   await service.InitializeAsync(); // ends once the chosen language's tables are in
    ```
 
 3. On a `TMP_Text`, add **`LocalizedTmpText`** (`Add Component → TK Localization → Localized TMP Text`),
    assign a **Localized String** (your table + entry) and a **LocaleFontMap** (see **Fonts**). That's it —
    the text and font now follow the selected locale.
 
-To switch language at runtime, call `service.SetLocale("tr")` (or pass a `Locale`); every component updates
-on its own. See the **Integration Examples** sample for a generic language picker.
+To switch language at runtime, `await service.SetLocaleAsync("tr")` (or pass a `Locale`); every component
+updates on its own. See the **Integration Examples** sample for a generic language picker.
 
 ## Fonts
 
@@ -102,10 +103,44 @@ The pipeline is adapted from RTLTMPro, under the MIT license; see `Third Party N
 
 `LocaleService` owns selection and persistence over Unity Localization:
 
-- `InitializeAsync()` — awaits `LocalizationSettings.InitializationOperation`, then applies
-  `LocaleSelection.Choose(saved, startup, available)`: the player's saved code if still available, else
-  Unity Localization's startup choice, else the first available locale. It raises `OnLocaleChanged` and
-  **saves nothing**: only the player's own choice is saved.
+- `InitializeAsync()` — the start. It selects the player's saved code if still available, else Unity
+  Localization's startup choice, else the first available locale, and ends once that language's tables are in.
+  It raises `OnLocaleChanged` and **saves nothing**: only the player's own choice is saved. Call it before
+  anything else uses Unity Localization, and the saved choice is the only language loaded. A `FontLocalizer`, a
+  `LocalizedTmpText` or a `LocalizedString` on the first screen counts: it starts Unity Localization as it is
+  enabled. So call it from an `Awake` that runs first (`[DefaultExecutionOrder]`, as the bootstrap sample does)
+  or in a scene before that one. Called later it still ends in the right language, after two loads.
+- `SetLocaleAsync(string)` / `SetLocaleAsync(Locale)` — the player's choice (a language picker). It ends once
+  the tables are in, the code is saved and `OnLocaleChanged` was raised:
+
+  | `LocaleChangeResult` | What happened |
+  | --- | --- |
+  | `Changed` | The language is in. |
+  | `NotAvailable` | No such locale. Nothing changed. |
+  | `NotLoaded` | Its tables did not load. The language before is selected again; nothing is saved or raised. |
+  | `Superseded` | A later change was asked for and decides instead. |
+
+  Localized components follow Unity's own event, so on a `NotLoaded` they switch to the new locale and back.
+
+- `SetLocale(string)` / `SetLocale(Locale)` — the same change without the wait. `SetLocale(string)` returns
+  `false` and does nothing if the code isn't available. The save and the event come later, once the tables are
+  in, so do not count on them on the next line.
+- `FollowDeviceAsync()` — back to the device's language: asks Unity's Locale Selectors again and clears the
+  saved choice. If it fails, the saved choice stays. `FollowsDevice` is true while no choice is saved, for a
+  picker's "Device language" row.
+- **Name your string tables.** `new LocaleService(persistence, "UI", "Dialogue")` waits for these tables on
+  each change and answers `NotLoaded` where one is missing. Unity's own initialization waits only for the
+  tables marked Preload, and succeeds even when one of them failed to load, so without the names the service
+  cannot tell. At the start a missing table is logged and answered as `NotLoaded`, but the event is still
+  raised: there is no language before to keep. Choosing the same language again then releases the string
+  tables, loads them again, raises the event and refreshes the localized components on screen.
+- **One change at a time.** Unity drops a load that another change overtakes, so a change asked for while one
+  runs waits; only the last one is kept, and `OnLocaleChanged` is raised once, for it. `Current` is the new
+  locale while its tables load. A load that never ends holds the changes after it: put your own limit on the
+  wait if your tables come from a server.
+- In the editor, a change that Play mode's end cuts off never ends: no code after its `await` runs.
+- Change the language through the service. A locale set on `LocalizationSettings.SelectedLocale` directly wins
+  over a change that runs (`Superseded`), and is neither saved nor told by `OnLocaleChanged`.
 - **The device language is Unity's to read.** The startup choice comes from the Localization Settings'
   **Locale Selectors** (by default Command Line, then System Locale, then Specific Locale). The System Locale
   Selector reads the device language with its region and script (iOS preferred languages, Android
@@ -113,11 +148,9 @@ The pipeline is adapted from RTLTMPro, under the MIT license; see `Third Party N
   variant matches depends on the tag the OS reports. Keep it in the list if you want the device language.
 - **Do not add Unity's `PlayerPrefLocaleSelector`** alongside `LocaleService`: it saves every startup pick
   itself, which brings back the sticky automatic choice. Persistence belongs to `ILocalePersistence`.
-- When init switches to the saved choice, it waits for Unity Localization to reload for that locale before
-  it returns and raises `OnLocaleChanged`, so string tables are ready right after `await InitializeAsync()`.
-- `SetLocale(string)` — returns `false` and does nothing if the code isn't available; otherwise sets the
-  selected locale, persists the code, and raises `OnLocaleChanged`. `SetLocale(Locale)` is the typed form.
-  Call it only for the player's choice (a language picker).
+- **Upgrading from 0.2.0:** `OnLocaleChanged` and the save now come after the new tables, not before
+  `SetLocale` returns. An `ILocalePersistence` of your own must accept `Save(null)` ("no choice") before you
+  call `FollowDeviceAsync`. The rest is in the changelog.
 - **Upgrading from 0.1.0 (direction):** `FontLocalizer` no longer sets `isRightToLeftText` from the font
   info. Code that shaped text with `RtlText.Fix` and relied on that flag now reads backwards: write it
   with `FontLocalizer.SetText(value)` or `TmpRtl.SetText(text, value)` instead. A `LocalizeStringEvent`

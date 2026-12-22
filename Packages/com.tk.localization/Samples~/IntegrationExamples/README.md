@@ -11,11 +11,11 @@ your own table-name / key conventions.
 ## LocaleBootstrapExample
 
 The one-time startup bootstrap. Constructs a `LocaleService` over a `PlayerPrefsLocalePersistence` and
-awaits `InitializeAsync()`, which waits for Unity Localization to initialize and then applies the chosen
-locale (the player's saved choice → Unity's startup choice → first available) and saves nothing:
+awaits `InitializeAsync()`, which selects the chosen locale (the player's saved choice → Unity's startup choice
+→ first available), ends once its tables are in, and saves nothing:
 
 ```csharp
-var service = new LocaleService(new PlayerPrefsLocalePersistence("your.game.localeCode"));
+var service = new LocaleService(new PlayerPrefsLocalePersistence("your.game.localeCode"), "UI"); // your tables
 await service.InitializeAsync();
 ```
 
@@ -26,13 +26,13 @@ need no reference to it — they subscribe to Unity Localization's own events an
 ## LanguageSelectorExample
 
 A generic uGUI language picker (a plain `MonoBehaviour`, not the reference's game-specific `PopupBase`). It
-lists `service.Available` and calls `service.SetLocale(locale)` on click:
+lists `service.Available` and calls `service.SetLocaleAsync(locale)` on click:
 
 ```csharp
 selector.SetService(service); // service.Available is populated after InitializeAsync()
 ```
 
-`SetLocale` persists the choice and raises `OnLocaleChanged`, so every `FontLocalizer` / `LocalizedTmpText`
+`SetLocaleAsync` loads the language, persists the choice and raises `OnLocaleChanged`, so every `FontLocalizer` / `LocalizedTmpText`
 in the scene updates automatically — the picker doesn't touch them.
 
 ## GameLocalizationFacadeExample

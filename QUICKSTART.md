@@ -30,7 +30,8 @@ is the planned per-package feature list.
 - **Pinning:** append `#com.tk.<pkg>/<version>` to the git URL (e.g. `…?path=Packages/com.tk.core#com.tk.core/0.11.0`).
 - **Running a package's tests in your project:** add its name to `"testables"` in
   `Packages/manifest.json`, e.g. `"testables": ["com.tk.core", "com.tk.iap"]`, then open
-  `Window → General → Test Runner` (EditMode; `com.tk.core` and `com.tk.audio` also have PlayMode tests).
+  `Window → General → Test Runner` (EditMode; `com.tk.core`, `com.tk.audio` and
+  `com.tk.localization` also have PlayMode tests).
 
 ---
 
@@ -331,7 +332,7 @@ mechanism, not the content.
 **Install** (pinned):
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.2.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.3.0
 ```
 
 **Setup:** `Edit → Project Settings → Localization` (create Settings, add locales, a String Table
@@ -341,17 +342,19 @@ Collection). Create a font map: **Assets → Create → TK/Localization/Locale F
 **Wire:**
 
 ```csharp
-var locales = new LocaleService(new PlayerPrefsLocalePersistence("your.game.localeCode"));
+var locales = new LocaleService(new PlayerPrefsLocalePersistence("your.game.localeCode"), "UI"); // your tables
 Context.Register(locales);
 // in InitializeServicesAsync: await locales.InitializeAsync(); // saved → Unity startup choice → first
 ```
 
 On a `TMP_Text`, add **`Add Component → TK Localization → Localized TMP Text`**, assign a Localized
 String + a LocaleFontMap. That's it — string + RTL + font follow the selected locale, **no
-`LocalizeStringEvent` wiring**. Switch at runtime: `locales.SetLocale("tr")` — every component updates
-itself.
+`LocalizeStringEvent` wiring**. Switch at runtime: `await locales.SetLocaleAsync("tr")` — every component
+updates itself, and the answer says whether the language's tables are in. `FollowDeviceAsync()` goes back to
+the device's language.
 
-**Gotcha:** `LocalizedTmpText` self-subscribes to `LocalizedString.StringChanged` — do **not** also add
+**Gotcha:** run `InitializeAsync` before anything else uses Unity Localization, or it loads two languages at
+the start. `LocalizedTmpText` self-subscribes to `LocalizedString.StringChanged` — do **not** also add
 a `LocalizeStringEvent` to the same field. Use `FontLocalizer` (font-only) when the string is managed
 elsewhere, and write that string through its `SetText(string)` so RTL text gets its direction.
 
@@ -480,11 +483,11 @@ the one you need) — there's no cross-package hard dependency.
 
 Be clear-eyed about what has and hasn't run:
 
-- **Unit-tested pure logic:** 806 EditMode tests across the packages (policy, state machines, catalogs,
-  parsing, RTL, selection, wall-clock regeneration), and 10 PlayMode tests of music playback and popup transitions, run green
-  in the dev harness.
+- **Unit-tested pure logic:** 846 EditMode tests across the packages (policy, state machines, catalogs,
+  parsing, RTL, selection, wall-clock regeneration), and 17 PlayMode tests of music playback, popup transitions and
+  changes of language, run green in the dev harness.
 - **Never run on a device / store / configured project:** the IAP store flow, real MAX ad delivery,
-  device notifications, device haptic feedback, all `Samples~`, and Unity Localization's runtime events are **review-verified
+  device notifications, device haptic feedback, all `Samples~`, and Unity Localization with real, built string tables are **review-verified
   only** — never compiled/exercised in the harness. Your **first integration is their first real run**;
   budget time to validate each on-device (store sandbox, MAX Mediation Debugger, a real notification
   fire, a real haptic buzz, an actual locale switch).
