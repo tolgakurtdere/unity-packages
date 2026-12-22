@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Localization;
+using UnityEngine.Localization.Settings;
 using UnityEngine.Localization.Tables;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
@@ -32,7 +33,11 @@ namespace TK.Localization.Tests
             private Locale _selected;
             private bool _initialized;
 
-            public IReadOnlyList<Locale> Available => Locales;
+            // Unity loads the locales in a blocking call where they are read before that.
+            public bool LocalesKnown => !HoldInitialization;
+            public IReadOnlyList<Locale> Available =>
+                LocalesKnown ? Locales : throw new InvalidOperationException("read before the locales are in: Unity blocks the frame");
+
             public bool AsksASavedCode => _first != null;
 
             public Locale Selected
@@ -349,6 +354,124 @@ namespace TK.Localization.Tests
 
             Assert.AreSame(_zhTw, _settings.Selected);
             Assert.AreEqual(0, persistence.SaveCount);
+        }
+
+        [Test]
+        public void SetLocale_BeforeTheLocalesAreKnown_IsAskedFor_WithoutReadingThem()
+        {
+            _settings.Startup = _zhTw;
+            _settings.HoldInitialization = true;
+            var persistence = new FakeLocalePersistence();
+            var service = new LocaleService(persistence, _settings);
+            service.OnLocaleChanged += locale => _raised.Add(locale.Identifier.Code);
+
+            service.InitializeAsync();
+            Assert.IsTrue(service.SetLocale("en"));
+            Assert.IsNull(_settings.Selected, "nothing yet");
+            _settings.EndInitialization();
+
+            Assert.AreSame(_en, _settings.Selected);
+            Assert.AreEqual("en", persistence.Load());
+            CollectionAssert.AreEqual(new[] { "en" }, _raised);
+        }
+
+        [Test]
+        public void SetLocale_UnknownCode_BeforeTheLocalesAreKnown_IsLogged_AndChangesNothing()
+        {
+            _settings.Startup = _zhTw;
+            _settings.HoldInitialization = true;
+            LogAssert.Expect(LogType.Warning, new Regex("'xx' is not available"));
+            var persistence = new FakeLocalePersistence();
+            var service = new LocaleService(persistence, _settings);
+            service.OnLocaleChanged += locale => _raised.Add(locale.Identifier.Code);
+
+            service.InitializeAsync();
+            Assert.IsTrue(service.SetLocale("xx"), "nobody can tell yet");
+            _settings.EndInitialization();
+
+            Assert.AreSame(_zhTw, _settings.Selected);
+            Assert.AreEqual(0, persistence.SaveCount);
+            CollectionAssert.AreEqual(new[] { "zh-TW" }, _raised, "the start's");
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        public void SetLocale_NoCode_BeforeTheLocalesAreKnown_ReturnsFalse_AndReplacesNoChange(string none)
+        {
+            _settings.Startup = _zhTw;
+            _settings.HoldInitialization = true;
+            var service = new LocaleService(new FakeLocalePersistence(), _settings);
+
+            service.InitializeAsync();
+            var waiting = service.SetLocaleAsync("en");
+            Assert.IsFalse(service.SetLocale(none));
+            _settings.EndInitialization();
+
+            Assert.AreEqual(LocaleChangeResult.Changed, waiting.Result);
+        }
+
+        [Test]
+        public void SetLocale_LogsNoUnknownCode_WhereAnotherChangeReplacedIt()
+        {
+            _settings.Startup = _zhTw;
+            _settings.HoldInitialization = true;
+            var service = new LocaleService(new FakeLocalePersistence(), _settings);
+            var logged = new List<string>();
+            void Log(string message, string stack, LogType type) => logged.Add(message);
+            Application.logMessageReceived += Log;
+            try
+            {
+                service.InitializeAsync();
+                service.SetLocale("xx");
+                service.SetLocale("en");
+                _settings.EndInitialization();
+            }
+            finally
+            {
+                Application.logMessageReceived -= Log;
+            }
+
+            CollectionAssert.IsEmpty(logged);
+        }
+
+        [Test]
+        public async Task AServiceThatOutlivesAPlay_ReadsNoLocales_WhileTheNextPlayLoadsThem()
+        {
+            _settings.Startup = _zhTw;
+            var service = new LocaleService(new FakeLocalePersistence(), _settings);
+            await service.InitializeAsync();
+            _settings.HoldInitialization = true; // Unity drops its locales as Play ends, and loads them again
+
+            var start = service.InitializeAsync();
+            Assert.IsTrue(service.SetLocale("en"));
+            _settings.EndInitialization();
+
+            Assert.AreEqual(LocaleChangeResult.Changed, await start);
+            Assert.AreSame(_en, _settings.Selected);
+        }
+
+        [Test]
+        public void UnitysLocales_AreReadAsTheyAre_InEditMode()
+        {
+            // Unity waits for them in Play mode alone. Asking for its load here would empty the list and fill it again.
+            var before = LocalizationSettings.GetInstanceDontCreateDefault();
+            var settings = ScriptableObject.CreateInstance<LocalizationSettings>();
+            var locales = new LocalesProvider();
+            locales.AddLocale(_en);
+            settings.SetAvailableLocales(locales);
+            try
+            {
+                LocalizationSettings.Instance = settings;
+                var unity = new UnityLocaleSettings();
+
+                Assert.IsTrue(unity.LocalesKnown);
+                CollectionAssert.AreEqual(new[] { _en }, unity.Available);
+            }
+            finally
+            {
+                LocalizationSettings.Instance = before;
+                Object.DestroyImmediate(settings);
+            }
         }
 
         // ── A change that can be awaited ──

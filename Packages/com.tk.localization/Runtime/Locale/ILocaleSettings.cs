@@ -13,11 +13,14 @@ namespace TK.Localization
     /// <summary>The part of Unity Localization that <see cref="LocaleService"/> uses; a test seam.</summary>
     internal interface ILocaleSettings
     {
-        /// <summary>Ends once Unity Localization is not initializing. False if that failed.</summary>
+        /// <summary>Ends once Unity Localization is not initializing and its locales are in. False if that failed.</summary>
         Task<bool> InitializeAsync();
 
         /// <summary>Ends once the selected locale's tables are in; false if they are not, or any of <paramref name="stringTables"/> is missing.</summary>
         Task<bool> LoadAsync(IReadOnlyList<TableReference> stringTables);
+
+        /// <summary>Whether <see cref="Available"/> can be read: before that Unity loads the locales in a blocking call.</summary>
+        bool LocalesKnown { get; }
 
         IReadOnlyList<Locale> Available { get; }
 

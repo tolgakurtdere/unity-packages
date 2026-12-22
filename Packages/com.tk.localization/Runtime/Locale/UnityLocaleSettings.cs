@@ -15,6 +15,13 @@ namespace TK.Localization
         private SavedLocaleSelector _first;
         private bool _incomplete; // a table of the selected locale did not load
 
+        // What Unity's own list waits for when it is read: its load, in Play mode alone. Asking starts the load where
+        // nothing has yet. A provider of the game's own may have nothing to load.
+        public bool LocalesKnown =>
+            !Application.isPlaying
+            || LocalizationSettings.AvailableLocales is not IPreloadRequired locales
+            || locales.PreloadOperation.IsDone;
+
         public IReadOnlyList<Locale> Available => LocalizationSettings.AvailableLocales.Locales;
 
         public Locale Selected
@@ -31,8 +38,9 @@ namespace TK.Localization
         {
             // Asked again each frame, not awaited: a change of locale made elsewhere drops the operation that
             // runs and starts another. It also ends outside the operation's own callback, where Unity
-            // refuses a synchronous load.
-            await UntilAsync(() => LocalizationSettings.InitializationOperation.IsDone);
+            // refuses a synchronous load. The locales are asked for too: where one was set on Unity itself before
+            // they were in, its initialization ends without them.
+            await UntilAsync(() => LocalizationSettings.InitializationOperation.IsDone && LocalesKnown);
             return LocalizationSettings.InitializationOperation.Status == AsyncOperationStatus.Succeeded;
         }
 

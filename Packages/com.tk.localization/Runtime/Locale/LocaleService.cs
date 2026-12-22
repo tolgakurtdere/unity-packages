@@ -26,7 +26,6 @@ namespace TK.Localization
         private Change _running;
         private Change _next;
         private Locale _before; // the language in force when the first of the changes that run in a row began
-        private bool _localesKnown;
         private LocaleChangeResult? _told; // how the language last told is, since InitializeAsync was called
 
         public LocaleService(ILocalePersistence persistence) : this(persistence, Array.Empty<TableReference>()) { }
@@ -53,9 +52,17 @@ namespace TK.Localization
         /// </summary>
         public event Action<Locale> OnLocaleChanged;
 
+        /// <summary>
+        /// The locales of the project. Read it once <see cref="InitializeAsync"/> has ended: before that Unity loads
+        /// them in a blocking call, and on WebGL, which has none, it logs an error and the list is not complete.
+        /// </summary>
         public IReadOnlyList<Locale> Available => _settings.Available;
 
-        /// <summary>The locale selected in Unity Localization: while a change runs, the new one, its tables not in yet.</summary>
+        /// <summary>
+        /// The locale selected in Unity Localization: while a change runs, the new one, its tables not in yet. Read
+        /// it, <see cref="CurrentCulture"/> and <see cref="IsRtl"/> once <see cref="InitializeAsync"/> has ended:
+        /// before that Unity waits for its locales in a blocking call, which throws on WebGL.
+        /// </summary>
         public Locale Current => _settings.Selected;
 
         public CultureInfo CurrentCulture =>
@@ -110,18 +117,25 @@ namespace TK.Localization
 
         /// <summary>
         /// <see cref="SetLocaleAsync(string)"/> without the wait: false if the code is not available, else the change
-        /// has begun (or waits for the one that runs). A failure is logged.
+        /// has begun (or waits for the one that runs). A failure is logged. While Unity still loads its locales, at
+        /// the start, any code that is not empty answers true, and one that turns out not to be available is logged.
         /// </summary>
         public bool SetLocale(string localeCode)
         {
-            var locale = Find(Available, localeCode);
-            if (!locale) return false;
-            SetLocale(locale);
+            if (string.IsNullOrEmpty(localeCode)) return false;
+            if (_settings.LocalesKnown && !Find(Available, localeCode)) return false;
+            LogIfNotAvailable(SetLocaleAsync(localeCode), localeCode);
             return true;
         }
 
         /// <summary><see cref="SetLocaleAsync(Locale)"/> without the wait. A failure is logged.</summary>
         public void SetLocale(Locale locale) => SetLocaleAsync(locale);
+
+        private static async void LogIfNotAvailable(Task<LocaleChangeResult> change, string localeCode)
+        {
+            if (await change == LocaleChangeResult.NotAvailable)
+                Debug.LogWarning($"[LocaleService] '{localeCode}' is not available: nothing changed.");
+        }
 
         private enum Kind { Start, Choice, Device }
 
@@ -141,7 +155,7 @@ namespace TK.Localization
             {
                 RunAsync(change);
             }
-            else if (_localesKnown && !Exists(change))
+            else if (_settings.LocalesKnown && !Exists(change))
             {
                 change.Ended.TrySetResult(LocaleChangeResult.NotAvailable); // no change at all: it replaces none
             }
@@ -248,7 +262,6 @@ namespace TK.Localization
             }
 
             // Unity has chosen already, unless something started it before this or the choice is not available.
-            _localesKnown = true;
             var startup = _settings.Selected;
             var chosen = Find(Available, LocaleSelection.Choose(LoadOrNone(), CodeOf(startup), ToCodes(Available)));
             if (!chosen) return LocaleChangeResult.NotAvailable;
@@ -282,7 +295,6 @@ namespace TK.Localization
         private async Task<LocaleChangeResult> ChangeAsync(Change change)
         {
             await _settings.InitializeAsync();
-            _localesKnown = true;
             if (!_before) _before = _settings.Selected;
 
             var saved = _persistence.Load();

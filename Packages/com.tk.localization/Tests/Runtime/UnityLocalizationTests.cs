@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,6 +12,8 @@ using UnityEngine.Localization;
 using UnityEngine.Localization.Settings;
 using UnityEngine.Localization.Tables;
 using UnityEngine.ResourceManagement.AsyncOperations;
+using UnityEngine.ResourceManagement.ResourceLocations;
+using UnityEngine.ResourceManagement.ResourceProviders;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
@@ -33,6 +36,57 @@ namespace TK.Localization.PlayModeTests
             public Locale GetLocale(LocaleIdentifier id) => List.Find(each => each.Identifier.Code == id.Code);
             public void AddLocale(Locale locale) => List.Add(locale);
             public bool RemoveLocale(Locale locale) => List.Remove(locale);
+        }
+
+        // The locales as a build has them: Addressables loads each of them, for Unity's own LocalesProvider.
+        private sealed class LocaleAssets : ResourceProviderBase, IDisposable
+        {
+            private readonly List<Locale> _locales;
+            private readonly ResourceLocationMap _map = new("Locales");
+            private bool _disposed;
+
+            /// <summary>Something did not wait for them: Unity loaded them in a blocking call.</summary>
+            public bool Blocked { get; private set; }
+            public LocalesProvider Provider { get; } = new();
+
+            public LocaleAssets(List<Locale> locales)
+            {
+                _locales = locales;
+                m_ProviderId = "Locales " + Guid.NewGuid(); // Addressables remembers a provider by its id
+                foreach (var code in locales.Select(each => each.Identifier.Code))
+                    _map.Add("Locale", new ResourceLocationBase(code, code, m_ProviderId, typeof(Locale)));
+                Addressables.ResourceManager.ResourceProviders.Add(this);
+                Addressables.AddResourceLocator(_map);
+            }
+
+            public override async void Provide(ProvideHandle handle)
+            {
+                var locale = _locales.Find(each => each.Identifier.Code == handle.Location.InternalId);
+                var ended = false;
+                void End()
+                {
+                    if (ended || _disposed) return;
+                    ended = true;
+                    handle.Complete(locale, true, null);
+                }
+
+                handle.SetWaitForCompletionCallback(() =>
+                {
+                    Blocked = true;
+                    End();
+                    return true;
+                });
+                for (var i = 0; i < 3 * LoadFrames; i++) await Task.Yield(); // longer than all that Unity's start waits for
+                End();
+            }
+
+            public void Dispose()
+            {
+                _disposed = true;
+                ((IDisposable)Provider).Dispose();
+                Addressables.RemoveResourceLocator(_map);
+                Addressables.ResourceManager.ResourceProviders.Remove(this);
+            }
         }
 
         private sealed class Device : IStartupLocaleSelector
@@ -121,6 +175,7 @@ namespace TK.Localization.PlayModeTests
         private LocalizationSettings _before;
         private LocalizationSettings _settings;
         private Locales _locales;
+        private LocaleAssets _assets;
         private Device _device;
         private Tables _tables;
         private Preload _preload;
@@ -167,6 +222,8 @@ namespace TK.Localization.PlayModeTests
         public void TearDown()
         {
             LocalizationSettings.Instance = _before;
+            _assets?.Dispose();
+            _assets = null;
             foreach (var locale in _locales.List) Object.Destroy(locale);
             foreach (var made in _tables.Made) Object.Destroy(made);
             Object.Destroy(_settings);
@@ -222,6 +279,50 @@ namespace TK.Localization.PlayModeTests
             Assert.AreEqual(LocaleChangeResult.Changed, change.Result);
             CollectionAssert.AreEqual(new[] { "play in tr" }, _written);
             Assert.AreEqual("tr", _saved.Code);
+        }
+
+        [UnityTest]
+        public IEnumerator AChangeAskedForWhileTheLocalesLoad_DoesNotBlockTheFrame()
+        {
+            _assets = new LocaleAssets(_locales.List);
+            _settings.SetAvailableLocales(_assets.Provider);
+            var service = NewService();
+
+            var start = service.InitializeAsync();
+            Assert.IsTrue(service.SetLocale("tr"));
+            Assert.IsFalse(_assets.Blocked);
+            yield return Until(start);
+
+            Assert.IsFalse(_assets.Blocked);
+            Assert.AreEqual("tr", _saved.Code);
+            CollectionAssert.AreEqual(new[] { "play in tr" }, _written);
+            Assert.IsFalse(service.SetLocale("xx"), "the locales are in: it can tell");
+        }
+
+        [UnityTest]
+        public IEnumerator ALocaleSetOnUnityBeforeItsLocalesAreIn_DoesNotMakeTheStartBlockTheFrame()
+        {
+            // Unity's initialization then ends without them.
+            _assets = new LocaleAssets(_locales.List);
+            _settings.SetAvailableLocales(_assets.Provider);
+            LocalizationSettings.SelectedLocale = _locales.List[0];
+            var service = NewService();
+
+            var start = service.InitializeAsync();
+            Assert.IsTrue(service.SetLocale("tr"));
+            yield return Until(start);
+
+            Assert.IsFalse(_assets.Blocked);
+            Assert.AreEqual("tr", _saved.Code);
+            CollectionAssert.AreEqual(new[] { "play in tr" }, _written);
+        }
+
+        [Test]
+        public void AProviderWithNothingToLoad_IsReadAtOnce()
+        {
+            var service = NewService();
+
+            Assert.IsFalse(service.SetLocale("xx"), "the game's own list is there from the beginning");
         }
 
         [UnityTest]
