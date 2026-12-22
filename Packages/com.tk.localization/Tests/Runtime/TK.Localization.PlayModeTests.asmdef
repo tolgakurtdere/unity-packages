@@ -1,0 +1,17 @@
+{
+  "name": "TK.Localization.PlayModeTests",
+  "rootNamespace": "TK.Localization.PlayModeTests",
+  "references": [
+    "TK.Localization",
+    "Unity.Localization",
+    "Unity.ResourceManager",
+    "Unity.Addressables",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "overrideReferences": true,
+  "precompiledReferences": ["nunit.framework.dll"],
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+  "autoReferenced": false
+}

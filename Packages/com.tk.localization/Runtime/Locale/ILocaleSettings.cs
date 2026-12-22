@@ -1,31 +1,33 @@
+using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using UnityEngine.Localization;
-using UnityEngine.Localization.Settings;
+using UnityEngine.Localization.Tables;
 
 [assembly: InternalsVisibleTo("TK.Localization.Tests")]
+[assembly: InternalsVisibleTo("TK.Localization.PlayModeTests")]
 
 namespace TK.Localization
 {
     /// <summary>The part of Unity Localization that <see cref="LocaleService"/> uses; a test seam.</summary>
     internal interface ILocaleSettings
     {
-        Task InitializeAsync();
+        /// <summary>Ends once Unity Localization is not initializing. False if that failed.</summary>
+        Task<bool> InitializeAsync();
+
+        /// <summary>Ends once the selected locale's tables are in; false if they are not, or any of <paramref name="stringTables"/> is missing.</summary>
+        Task<bool> LoadAsync(IReadOnlyList<TableReference> stringTables);
+
         IReadOnlyList<Locale> Available { get; }
+
+        /// <summary>Setting it makes Unity load that locale's tables. Never while a load runs: Unity drops the load that is overtaken.</summary>
         Locale Selected { get; set; }
-    }
 
-    /// <summary>The default <see cref="ILocaleSettings"/>: Unity Localization's own settings.</summary>
-    internal sealed class UnityLocaleSettings : ILocaleSettings
-    {
-        public Task InitializeAsync() => LocalizationSettings.InitializationOperation.Task;
-        public IReadOnlyList<Locale> Available => LocalizationSettings.AvailableLocales.Locales;
+        /// <summary>From here on Unity's startup choice asks for this code first; null to stop.</summary>
+        void AskFirst(Func<string> savedCode);
 
-        public Locale Selected
-        {
-            get => LocalizationSettings.SelectedLocale;
-            set => LocalizationSettings.SelectedLocale = value;
-        }
+        /// <summary>What Unity's startup selectors choose now, or null.</summary>
+        Locale AskStartupSelectors();
     }
 }
