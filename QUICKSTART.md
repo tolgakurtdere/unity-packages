@@ -332,7 +332,7 @@ mechanism, not the content.
 **Install** (pinned):
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.3.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.3.1
 ```
 
 **Setup:** `Edit → Project Settings → Localization` (create Settings, add locales, a String Table
@@ -483,11 +483,12 @@ the one you need) — there's no cross-package hard dependency.
 
 Be clear-eyed about what has and hasn't run:
 
-- **Unit-tested pure logic:** 846 EditMode tests across the packages (policy, state machines, catalogs,
-  parsing, RTL, selection, wall-clock regeneration), and 17 PlayMode tests of music playback, popup transitions and
+- **Unit-tested pure logic:** 853 EditMode tests across the packages (policy, state machines, catalogs,
+  parsing, RTL, selection, wall-clock regeneration), and 20 PlayMode tests of music playback, popup transitions and
   changes of language, run green in the dev harness.
 - **Never run on a device / store / configured project:** the IAP store flow, real MAX ad delivery,
-  device notifications, device haptic feedback, all `Samples~`, and Unity Localization with real, built string tables are **review-verified
+  device notifications, device haptic feedback, all `Samples~`, and the localization components with built string
+  tables (`LocaleService` has run in a game on an Android device) are **review-verified
   only** — never compiled/exercised in the harness. Your **first integration is their first real run**;
   budget time to validate each on-device (store sandbox, MAX Mediation Debugger, a real notification
   fire, a real haptic buzz, an actual locale switch).

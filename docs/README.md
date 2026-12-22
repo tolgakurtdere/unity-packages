@@ -47,6 +47,7 @@ Some packages have only a plan: for those, the plan *is* the design record (a se
 | iap 0.2.1 (retry a failed initialization) | — (plan is the design record) | [`plans/2026-12-16-tk-iap-v0.2.1.md`](plans/2026-12-16-tk-iap-v0.2.1.md) |
 | ads 0.2.3 (a bound on a full-screen show, a reward after hidden) | — (plan is the design record) | [`plans/2026-12-22-tk-ads-v0.2.3.md`](plans/2026-12-22-tk-ads-v0.2.3.md) |
 | localization 0.3.0 (a change of language that can be awaited, back to the device's language) | — (plan is the design record) | [`plans/2026-12-22-tk-localization-v0.3.0.md`](plans/2026-12-22-tk-localization-v0.3.0.md) |
+| localization 0.3.1 (an early `SetLocale` does not block the frame) | — (plan is the design record) | [`plans/2026-12-23-tk-localization-v0.3.1.md`](plans/2026-12-23-tk-localization-v0.3.1.md) |
 
 ## Dependency versions
 

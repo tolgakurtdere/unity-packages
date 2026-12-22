@@ -5,6 +5,24 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-23
+
+### Fixed
+
+- **`SetLocale(string)` no longer blocks the frame while Unity Localization loads its locales.** It read the list
+  of locales to answer whether the code is available, and Unity then loads them in a blocking call; on WebGL it
+  answered `false` for a code that exists. Now it asks for the change and answers `true`, and a code that turns
+  out not to be available is logged. Once the locales are in it answers as before.
+- **The service waits for the locales in two rarer cases too**, where any change of language or the start could
+  block the frame: a locale set on Unity Localization itself before its locales were in, and, in the editor, a
+  service that outlives a Play.
+
+### Changed
+
+- The summaries of `Available`, `Current`, `CurrentCulture` and `IsRtl` say to read them once `InitializeAsync`
+  has ended: before that Unity blocks the frame, and on WebGL the first gives an incomplete list and the others
+  throw.
+
 ## [0.3.0] - 2026-12-22
 
 ### Added

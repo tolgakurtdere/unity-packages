@@ -30,7 +30,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localiz
 Pinned to a released version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.3.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.3.1
 ```
 
 Its dependencies — `com.unity.localization` and `com.unity.ugui` (which provides TextMeshPro in Unity 6) —
@@ -123,8 +123,9 @@ The pipeline is adapted from RTLTMPro, under the MIT license; see `Third Party N
   Localized components follow Unity's own event, so on a `NotLoaded` they switch to the new locale and back.
 
 - `SetLocale(string)` / `SetLocale(Locale)` — the same change without the wait. `SetLocale(string)` returns
-  `false` and does nothing if the code isn't available. The save and the event come later, once the tables are
-  in, so do not count on them on the next line.
+  `false` and does nothing if the code isn't available. While Unity still loads its locales, at the start, it
+  cannot tell yet: it returns `true`, and a code that turns out not to be available is logged. The save and the
+  event come later, once the tables are in, so do not count on them on the next line.
 - `FollowDeviceAsync()` — back to the device's language: asks Unity's Locale Selectors again and clears the
   saved choice. If it fails, the saved choice stays. `FollowsDevice` is true while no choice is saved, for a
   picker's "Device language" row.
@@ -162,7 +163,9 @@ The pipeline is adapted from RTLTMPro, under the MIT license; see `Third Party N
   script variants can move to a new persistence key once (players' earlier explicit choices are then dropped,
   and each device starts again from Unity's startup choice).
 - `Current` / `CurrentCulture` / `Available` / `IsRtl` — `IsRtl` is `CurrentCulture.TextInfo.IsRightToLeft`
-  (culture-driven, **no hardcoded `"ar"` list**). Never throws on an unknown code.
+  (culture-driven, **no hardcoded `"ar"` list**). Never throws on an unknown code. Read these four once
+  `InitializeAsync` has ended: they answer at once, so before that Unity loads its locales in a blocking call,
+  and on WebGL, which has none, `Available` is incomplete and the others throw.
 
 Persistence is a seam: `ILocalePersistence` with the default `PlayerPrefsLocalePersistence`, whose
 **PlayerPrefs key is the game's choice** (namespace it to your app). Swap in your own storage (e.g. a save
