@@ -1,6 +1,9 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using UnityEngine;
+
+[assembly: InternalsVisibleTo("TK.Ads.Tests")]
 
 namespace TK.Ads
 {
@@ -43,6 +46,38 @@ namespace TK.Ads
         private Task _initTask;
         private bool _fullscreenAdInProgress;
         private bool _rewardLatched;
+
+        // ── Full-screen watchdog (see Tick) ──
+        // A real ad pauses the player (iOS: MAX calls UnityPause between Displayed and Hidden; Android:
+        // the ad's activity pauses Unity's), so running frames after a seen pause mean nothing covers the
+        // game, unless the player came back because the user returned to the app. The bounds are generous:
+        // ending a show whose ad is still up costs the player the reward, waiting costs a few seconds.
+        internal const float FrameStepCap = 0.1f;           // the most one frame adds to running time
+        internal const float PauseGapSeconds = 2f;          // a frame this long means the player was paused, not a hitch
+        internal const float AdPauseWindowSeconds = 2f;     // the ad's own pause starts within this long of Displayed
+        internal const float DisplayTimeoutSeconds = 15f;   // no Displayed, no pause: the ad never started
+        internal const float HiddenTimeoutSeconds = 15f;    // a pause was seen, then this long with no Hidden
+        internal const float BackstopSeconds = 120f;        // displayed, the player never paused
+        internal const float LateRewardGraceSeconds = 1f;   // a reward that arrives after Hidden
+        internal const float StaleEndSeconds = 30f;         // how long a timed-out show's own end may still come
+
+        private enum Fullscreen { None, Interstitial, Rewarded }
+
+        private bool _framesDriven;          // something calls Tick each frame (the play-mode ticker, or tests)
+        private AdsFrameTicker _ticker;
+        private Fullscreen _active;
+        private bool _activeDisplayed;
+        private bool _pauseSeen;
+        private float _runningSinceShow;
+        private float _runningSinceDisplayed;
+        private float _runningSincePause;
+        private bool _awaitingLateReward;
+        private float _lateRewardElapsed;
+        // The watchdog ended a show of this format: until then (on _clock) its own end may still come.
+        private float _staleInterstitialUntil = float.NegativeInfinity;
+        private float _staleRewardedUntil = float.NegativeInfinity;
+        // This show took an end for the timed-out one's; it may have been its own.
+        private bool _ignoredAnEnd;
         private TaskCompletionSource<bool> _interstitialTcs;
         private TaskCompletionSource<RewardedResult> _rewardedTcs;
         private bool _destroyed;
@@ -90,10 +125,12 @@ namespace TK.Ads
             _gateway.BannerClicked += () => BannerClicked?.Invoke();
             _gateway.InterstitialLoaded += OnInterstitialLoaded;
             _gateway.InterstitialLoadFailed += OnInterstitialLoadFailed;
+            _gateway.InterstitialDisplayed += OnInterstitialDisplayed;
             _gateway.InterstitialDisplayFailed += OnInterstitialDisplayFailed;
             _gateway.InterstitialHidden += OnInterstitialHidden;
             _gateway.RewardedLoaded += OnRewardedLoaded;
             _gateway.RewardedLoadFailed += OnRewardedLoadFailed;
+            _gateway.RewardedDisplayed += OnRewardedDisplayed;
             _gateway.RewardedDisplayFailed += OnRewardedDisplayFailed;
             _gateway.RewardedHidden += OnRewardedHidden;
             _gateway.RewardReceived += OnRewardReceived;
@@ -243,7 +280,11 @@ namespace TK.Ads
         public Task<bool> ShowInterstitialAsync(string placement = null)
         {
             if (State != AdsInitState.Initialized) return Task.FromResult(false);
-            if (_fullscreenAdInProgress) return Task.FromResult(false);
+            if (_fullscreenAdInProgress)
+            {
+                EnsureTicker(); // a game may have destroyed it; without it a lost end would block every show
+                return Task.FromResult(false);
+            }
             if (!Allowed(_options.ShouldLoadInterstitial) || !Allowed(_options.ShouldShowInterstitial)) return Task.FromResult(false);
 
             // The load gate may have opened since init, or closed on a failed load's retry: with nothing
@@ -253,7 +294,7 @@ namespace TK.Ads
             if (!_pacer.CanShow()) return Task.FromResult(false);
             if (!_gateway.IsInterstitialReady) return Task.FromResult(false);
 
-            _fullscreenAdInProgress = true;
+            BeginFullscreen(Fullscreen.Interstitial);
             // Capture in a local and return that, not the field: a gateway that resolves the show
             // synchronously (e.g. FakeAdsGateway in auto mode) runs OnInterstitialHidden — which nulls
             // the field (see the complete-after-clear idiom below) — before ShowInterstitial() returns,
@@ -265,7 +306,18 @@ namespace TK.Ads
             return tcs.Task;
         }
 
+        private void OnInterstitialDisplayed()
+        {
+            if (_active == Fullscreen.Interstitial) _activeDisplayed = true;
+        }
+
         private void OnInterstitialHidden()
+        {
+            if (IsStaleEnd(Fullscreen.Interstitial)) return;
+            EndInterstitialClosed();
+        }
+
+        private void EndInterstitialClosed()
         {
             _pacer.NotifyInterstitialClosed();
             FinishFullscreen();
@@ -281,7 +333,13 @@ namespace TK.Ads
 
         private void OnInterstitialDisplayFailed(string message)
         {
+            if (IsStaleEnd(Fullscreen.Interstitial)) return;
             Debug.LogWarning($"[AdsService] Interstitial display failed: {message}");
+            EndInterstitialFailed();
+        }
+
+        private void EndInterstitialFailed()
+        {
             FinishFullscreen();
             ReloadInterstitial();
             var tcs = _interstitialTcs;
@@ -319,10 +377,14 @@ namespace TK.Ads
         public Task<RewardedResult> ShowRewardedAsync(string placement = null)
         {
             if (State != AdsInitState.Initialized) return Task.FromResult(RewardedResult.NotInitialized);
-            if (_fullscreenAdInProgress) return Task.FromResult(RewardedResult.NotReady);
+            if (_fullscreenAdInProgress)
+            {
+                EnsureTicker();
+                return Task.FromResult(RewardedResult.NotReady);
+            }
             if (!_gateway.IsRewardedReady) return Task.FromResult(RewardedResult.NotReady);
 
-            _fullscreenAdInProgress = true;
+            BeginFullscreen(Fullscreen.Rewarded);
             _rewardLatched = false;
             // Capture in a local and return that, not the field: see ShowInterstitialAsync — a
             // synchronously-resolving gateway nulls the field via OnRewardedHidden before
@@ -334,17 +396,59 @@ namespace TK.Ads
             return tcs.Task;
         }
 
-        private void OnRewardReceived() => _rewardLatched = true;
+        private void OnRewardedDisplayed()
+        {
+            if (_active == Fullscreen.Rewarded) _activeDisplayed = true;
+        }
+
+        private void OnRewardReceived()
+        {
+            // With no rewarded show in progress, or before Displayed after a timed-out show, it is an old show's.
+            var old = _active != Fullscreen.Rewarded ||
+                      (!_activeDisplayed && (_ignoredAnEnd || _clock() < _staleRewardedUntil));
+            if (old)
+            {
+                Debug.LogWarning("[AdsService] A reward arrived after its show had ended; it is not paid.");
+                return;
+            }
+
+            _rewardLatched = true;
+            if (_awaitingLateReward) EndRewardedClosed();
+        }
 
         private void OnRewardedHidden()
+        {
+            if (IsStaleEnd(Fullscreen.Rewarded)) return;
+            if (_awaitingLateReward) return;
+
+            if (_rewardLatched || !_framesDriven || _destroyed)
+            {
+                EndRewardedClosed();
+                return;
+            }
+
+            // The reward may still be on its way (MAX sends it and Hidden from different threads): the
+            // game is back, so unmute and reload now, and wait a moment before answering Cancelled.
+            _awaitingLateReward = true;
+            _lateRewardElapsed = 0f;
+            SetMuted(false);
+            ReloadRewarded();
+            RewardedReadyChanged?.Invoke();
+        }
+
+        private void EndRewardedClosed()
         {
             var rewarded = _rewardLatched;
             _rewardLatched = false;
             if (rewarded) _pacer.NotifyRewardedCompleted();
 
-            FinishFullscreen();
-            ReloadRewarded();
-            RewardedReadyChanged?.Invoke();
+            var afterGrace = _awaitingLateReward;
+            FinishFullscreen(unmute: !afterGrace);
+            if (!afterGrace)
+            {
+                ReloadRewarded();
+                RewardedReadyChanged?.Invoke();
+            }
             // Complete last, after clearing the field (see OnInterstitialHidden): a synchronous
             // continuation re-entering ShowRewardedAsync would otherwise have its fresh TCS clobbered.
             var tcs = _rewardedTcs;
@@ -354,7 +458,14 @@ namespace TK.Ads
 
         private void OnRewardedDisplayFailed(string message)
         {
+            if (IsStaleEnd(Fullscreen.Rewarded)) return;
+            if (_awaitingLateReward) return; // already closed
             Debug.LogWarning($"[AdsService] Rewarded display failed: {message}");
+            EndRewardedFailed();
+        }
+
+        private void EndRewardedFailed()
+        {
             _rewardLatched = false;
             FinishFullscreen();
             ReloadRewarded();
@@ -387,8 +498,124 @@ namespace TK.Ads
 
         public Task<bool> ShowConsentDialogAsync() => _gateway.ShowConsentDialogAsync();
 
+        /// <summary>Tests: Tick is called by the test, not by the play-mode ticker.</summary>
+        internal void UseExternalFrames() => _framesDriven = true;
+
+        /// <summary>
+        /// One frame, with the real seconds since the last one. Bounds a full-screen show whose
+        /// gateway never reports its end, and times the wait for a reward that comes after Hidden.
+        /// <paramref name="returnedToApp"/>: the user came back to the app since the last frame, so the
+        /// player may be running with the ad still up.
+        /// </summary>
+        internal void Tick(float realDeltaSeconds, bool returnedToApp = false)
+        {
+            if (_active == Fullscreen.None || _destroyed) return;
+
+            var step = Math.Min(Math.Max(0f, realDeltaSeconds), FrameStepCap);
+
+            if (_awaitingLateReward)
+            {
+                _lateRewardElapsed += step;
+                if (_lateRewardElapsed >= LateRewardGraceSeconds) EndRewardedClosed();
+                return;
+            }
+
+            // A player that ran on after Displayed is under an ad that does not pause it: a later pause is
+            // the user leaving the app, and the ad is still there when they come back.
+            var adMayPause = !_activeDisplayed || _runningSinceDisplayed <= AdPauseWindowSeconds;
+
+            _runningSinceShow += step;
+            if (_activeDisplayed) _runningSinceDisplayed += step;
+            if (returnedToApp)
+            {
+                // Says nothing about the ad, whether it comes with the long frame or a frame later.
+                _pauseSeen = false;
+            }
+            else if (realDeltaSeconds > PauseGapSeconds && (_pauseSeen || adMayPause))
+            {
+                _pauseSeen = true;
+                _runningSincePause = 0f;
+            }
+            else if (_pauseSeen)
+            {
+                _runningSincePause += step;
+            }
+
+            var timedOut = _pauseSeen
+                ? _runningSincePause >= HiddenTimeoutSeconds
+                : _runningSinceShow >= (_activeDisplayed ? BackstopSeconds : DisplayTimeoutSeconds);
+            if (timedOut) TimeOut();
+        }
+
+        private void TimeOut()
+        {
+            var displayed = _activeDisplayed;
+            // Not again for a show that ignored an end and was never displayed: that end was likely its own,
+            // and waiting for another would make every failing show run to the bound.
+            var staleUntil = _ignoredAnEnd && !displayed ? float.NegativeInfinity : _clock() + StaleEndSeconds;
+            if (_active == Fullscreen.Interstitial)
+            {
+                Debug.LogWarning($"[AdsService] Interstitial show timed out (displayed: {displayed}); ending it as " +
+                                 (displayed ? "closed." : "failed to show."));
+                _staleInterstitialUntil = staleUntil;
+                if (displayed) EndInterstitialClosed();
+                else EndInterstitialFailed();
+                return;
+            }
+
+            Debug.LogWarning($"[AdsService] Rewarded show timed out (displayed: {displayed}, rewarded: {_rewardLatched}).");
+            _staleRewardedUntil = staleUntil;
+            if (displayed || _rewardLatched) EndRewardedClosed();
+            else EndRewardedFailed();
+        }
+
+        private void BeginFullscreen(Fullscreen kind)
+        {
+            _fullscreenAdInProgress = true;
+            _active = kind;
+            _activeDisplayed = false;
+            _pauseSeen = false;
+            _runningSinceShow = 0f;
+            _runningSinceDisplayed = 0f;
+            _runningSincePause = 0f;
+            _awaitingLateReward = false;
+            _ignoredAnEnd = false;
+            EnsureTicker();
+            if (_ticker != null) _ticker.Restart();
+        }
+
+        // A Hidden / DisplayFailed that is not this show's: none of this format is in progress, or the
+        // watchdog ended the last one and the current one has not been displayed yet.
+        private bool IsStaleEnd(Fullscreen kind)
+        {
+            ref var staleUntil = ref kind == Fullscreen.Interstitial ? ref _staleInterstitialUntil : ref _staleRewardedUntil;
+            var stale = _clock() < staleUntil;
+            staleUntil = float.NegativeInfinity; // one end per timed-out show
+
+            if (_active != kind) return true;
+            if (!stale || _activeDisplayed) return false;
+
+            _ignoredAnEnd = true;
+            Debug.Log($"[AdsService] Ignored an end taken for a {kind} show that had timed out.");
+            return true;
+        }
+
+        private void EnsureTicker()
+        {
+            // Outside play mode nothing ticks (tests call Tick themselves after UseExternalFrames).
+            if (_ticker != null || !Application.isPlaying || _destroyed) return;
+            _ticker = AdsFrameTicker.Create(Tick);
+            _framesDriven = true;
+        }
+
         /// <summary>Detach from gateway timing loops (tests / teardown). Not required in normal app lifetime.</summary>
-        public void Teardown() => _destroyed = true;
+        public void Teardown()
+        {
+            _destroyed = true;
+            if (_ticker != null) UnityEngine.Object.Destroy(_ticker.gameObject);
+            _ticker = null;
+            if (_awaitingLateReward) EndRewardedClosed(); // nothing times the wait any more
+        }
 
         private void OnRevenuePaid(AdRevenueInfo info)
         {
@@ -397,10 +624,12 @@ namespace TK.Ads
             catch (Exception exception) { Debug.LogException(exception); }
         }
 
-        private void FinishFullscreen()
+        private void FinishFullscreen(bool unmute = true)
         {
             _fullscreenAdInProgress = false;
-            SetMuted(false);
+            _active = Fullscreen.None;
+            _awaitingLateReward = false;
+            if (unmute) SetMuted(false);
         }
 
         private void SetMuted(bool muted)

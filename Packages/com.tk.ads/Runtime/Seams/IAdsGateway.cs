@@ -8,7 +8,9 @@ namespace TK.Ads
     /// Ad-network seam. The package ships MaxAdsGateway (AppLovin MAX); tests inject fakes.
     /// CONTRACT: implementations must raise ALL events on the Unity main thread, and only
     /// after InitializeAsync was called. Load methods are one-shot requests — the service
-    /// owns retry policy. Show methods act on the last successfully loaded ad.
+    /// owns retry policy. Show methods act on the last successfully loaded ad. Every full-screen
+    /// show must raise Displayed and then Hidden, or DisplayFailed: the service bounds a show by
+    /// them, and takes one with no Displayed for an ad that never started.
     /// </summary>
     public interface IAdsGateway
     {
@@ -44,7 +46,7 @@ namespace TK.Ads
         event Action RewardedDisplayed;
         event Action<string> RewardedDisplayFailed;
         event Action RewardedHidden;
-        /// <summary>User earned the reward (fires DURING display, before Hidden).</summary>
+        /// <summary>User earned the reward: during display, or shortly after Hidden (MAX does not order the two).</summary>
         event Action RewardReceived;
 
         // ── Cross-cutting ──
