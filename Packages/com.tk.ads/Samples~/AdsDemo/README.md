@@ -45,12 +45,13 @@ demo actions:
 | Simulate: Fail Interstitial | Call this while an interstitial is up to simulate a display failure — resolves to `false` and triggers an automatic reload. |
 | Show Rewarded | Calls `ShowRewardedAsync("demo_button")` and logs the awaited `RewardedResult`. |
 | Simulate: Complete Rewarded | Call this while a rewarded ad is up to simulate the player watching it fully — resolves to `RewardedResult.Rewarded`. |
-| Simulate: Cancel Rewarded | Call this while a rewarded ad is up to simulate an early close — resolves to `RewardedResult.Cancelled`. |
+| Simulate: Cancel Rewarded | Call this while a rewarded ad is up to simulate an early close — resolves to `RewardedResult.Cancelled` about 1 s later (the service waits for a late reward). |
 | Show Consent Dialog | Calls `ShowConsentDialogAsync()` — the demo gateway always returns `true`. |
 
 Because the fake gateway resolves loads synchronously, ads are ready right after `Initialized` fires
 — there's no need to wait between "Show Interstitial" and the Simulate actions beyond letting the
-`Displayed` log appear.
+`Displayed` log appear. Resolve a show within two minutes: the service ends one whose close is never
+reported.
 
 Revenue is logged too: `AdsDemo` wires a small `LoggingRevenueReporter` via
 `AdsOptions.RevenueReporter`, though nothing raises `RevenuePaid` on its own (there's no real ad

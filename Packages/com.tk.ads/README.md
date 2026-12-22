@@ -57,7 +57,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.ads
 Pinned to a released version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.ads#com.tk.ads/0.2.2
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.ads#com.tk.ads/0.2.3
 ```
 
 Unity resolves `com.applovin.mediation.ads` (and its transitive EDM4U dependency) automatically from
@@ -192,7 +192,7 @@ ad delivery, build to a device and use AppLovin's **Mediation Debugger** — see
 
 ### Package tests & the demo
 
-The package ships 94 EditMode tests (policy units in isolation, the full `AdsService` state machine
+The package ships 124 EditMode tests (policy units in isolation, the full `AdsService` state machine
 against a recording double, `FakeAdsGateway`'s own behavior, and AdsService-through-FakeAdsGateway
 auto-mode integration cycles) — add
 `"testables": ["com.tk.ads"]` to your project's manifest (see Install above) to run them from your
@@ -235,6 +235,26 @@ outcome loop against `FakeAdsGateway` in manual mode, driven from `[ContextMenu]
 - **Double-show guard, no queuing.** Calling `ShowInterstitialAsync`/`ShowRewardedAsync` while a
   fullscreen ad is already displaying returns `false`/`RewardedResult.NotReady` immediately — it does
   not queue the request for after the current ad closes.
+- **A show always ends, even if the SDK never reports its end** (play mode and device builds). Without
+  a bound, one lost callback would leave the caller waiting, refuse every later show and keep the
+  audio muted. A real full-screen ad pauses the player (on iOS MAX pauses Unity from Displayed to
+  Hidden; on Android the ad's activity pauses Unity's), so the service counts running frames, with a
+  hidden `TK.Ads.FrameTicker` object:
+  - no Displayed after 15 s of running time: the show ends as failed to show;
+  - the ad's pause was seen, and 15 s of running frames followed with no Hidden: it ends as closed
+    (as failed to show if it was never displayed);
+  - displayed, but the player was not paused by it, or it runs again only because the user came back
+    to the app: the ad may still be up, so the bound is 120 s of running time.
+
+  An ad that keeps the player paused is never cut, however long. A rewarded show ended this way
+  answers `Rewarded` if the reward had arrived, and a reward that arrives later is logged and not paid.
+  Outside play mode (EditMode tests) nothing ticks, so there is no bound.
+- **A reward that arrives just after the ad closes still counts.** MAX sends the reward and the close
+  from different threads, in either order. When a rewarded ad closes with no reward yet, the mute is
+  popped and the reload starts at once, and `ShowRewardedAsync` waits up to 1 s for the reward before
+  answering `Cancelled` (any new show is refused meanwhile). Outside play mode it answers at once.
+- **A custom gateway must raise `InterstitialDisplayed` / `RewardedDisplayed`.** The service relies on
+  them since 0.2.3: a show with no Displayed is taken for one that never started.
 
 ## v2 reserves (no API breaks planned)
 

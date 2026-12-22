@@ -5,6 +5,38 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.3] - 2026-12-22
+
+A full-screen show always ends, and a reward that arrives after the close is paid. Driver:
+game-puzzles' pre-release review of Tidy Grids, which found both by reading 0.2.2; neither has been
+seen on a device. Plan: `docs/plans/2026-12-22-tk-ads-v0.2.3.md`.
+
+### Fixed
+
+- **A show the SDK never reports the end of no longer hangs.** `ShowInterstitialAsync` and
+  `ShowRewardedAsync` completed only on Hidden or DisplayFailed; if one never came, the task never
+  completed, every later show was refused and the audio mute was never popped. In play mode a hidden
+  `TK.Ads.FrameTicker` now drives a watchdog that counts running frames: with no Displayed, a show
+  ends as failed to show after 15 s; once the ad's own pause of the player has been seen, 15 s of
+  running frames with no Hidden end it as closed; a displayed ad that does not pause the player, or
+  one the user came back to from outside the app, is ended only after 120 s. An ad that keeps the
+  player paused is never cut. A late end or reward of a show ended this way does not touch the next
+  show.
+- **A reward that arrives after Hidden is no longer lost.** Both MAX bridges send the reward and the
+  hidden events from different threads (iOS: `dispatch_async` on a concurrent queue; Android: a
+  three-thread executor). A rewarded Hidden with no reward now pops the mute and reloads at once,
+  then waits up to 1 s for the reward before answering `Cancelled`; any new show is refused during
+  that wait.
+- A Hidden or DisplayFailed with no show of that format in progress no longer pops the audio mute.
+
+### Changed
+
+- **Seam contract:** a custom `IAdsGateway` must raise `InterstitialDisplayed` / `RewardedDisplayed`;
+  the service did not use them before. No signatures change.
+- In play mode a rewarded ad closed without a reward answers `Cancelled` about 1 s after the close.
+  Outside play mode (EditMode tests) nothing drives the watchdog, so there is no bound and that
+  answer comes at once, as in 0.2.2.
+
 ## [0.2.2] - 2026-12-10
 
 ### Fixed
