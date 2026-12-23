@@ -28,7 +28,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.remotec
 Pinned to a released version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.remoteconfig#com.tk.remoteconfig/0.1.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.remoteconfig#com.tk.remoteconfig/0.1.1
 ```
 
 **No scoped registry needed** — unlike `com.tk.ads`, this package's only dependency

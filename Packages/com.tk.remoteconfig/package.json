@@ -1,6 +1,6 @@
 {
   "name": "com.tk.remoteconfig",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "displayName": "TK Remote Config",
   "description": "Backend-agnostic remote-config façade: typed parameters with defaults, safety gates, editor overrides, and runtime refresh — feeds the IAP/Ads resolver seams from any backend.",
   "unity": "6000.0",
