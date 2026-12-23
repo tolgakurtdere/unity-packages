@@ -30,6 +30,32 @@ namespace TK.Analytics.Tests
 
         // 3
         [Test]
+        public void Initialize_PendingKnob_EndsWithIt()
+        {
+            var fake = new FakeAnalyticsBackend { PendingInit = new TaskCompletionSource<bool>() };
+
+            var task = fake.InitializeAsync();
+            Assert.IsFalse(task.IsCompleted);
+
+            fake.PendingInit.SetResult(true);
+            Assert.IsTrue(task.IsCompleted);
+        }
+
+        // 4
+        [Test]
+        public void SetCollectionEnabled_RecordsAndTraces()
+        {
+            var fake = new FakeAnalyticsBackend();
+
+            fake.SetCollectionEnabled(true);
+            fake.SetCollectionEnabled(false);
+
+            CollectionAssert.AreEqual(new[] { true, false }, fake.Collection);
+            CollectionAssert.AreEqual(new[] { "collection:on", "collection:off" }, fake.Trace);
+        }
+
+        // 5
+        [Test]
         public void LogEvent_RecordsAndTraces()
         {
             var fake = new FakeAnalyticsBackend();
@@ -44,7 +70,7 @@ namespace TK.Analytics.Tests
                 () => fake.LogEvent(new AnalyticsEvent("e2")));
         }
 
-        // 4
+        // 6
         [Test]
         public void RevenueAndUser_Recorded()
         {

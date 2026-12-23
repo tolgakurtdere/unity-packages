@@ -12,9 +12,10 @@ namespace TK.Analytics.Samples.AnalyticsDemo
     /// To see the consent gate + loss-free buffer in action: press Play, then <c>Log Test Event</c>
     /// BEFORE <c>Start Backends</c> and <c>Grant Consent</c> — nothing prints, because the event is
     /// buffered (dispatch isn't allowed until the service is started AND consent is granted). Now run
-    /// <c>Start Backends</c> then <c>Grant Consent</c>: the buffered event flushes to the Console in
-    /// order, with its parameters intact. Run <c>Deny Consent</c> instead and the buffer is cleared
-    /// (GDPR-safe) — the event is dropped, never sent.
+    /// <c>Start Backends</c> then <c>Grant Consent</c>: the backend starts with the consent, is told that it
+    /// may collect ("collection on"), and the buffered event flushes to the Console in order, with its
+    /// parameters intact. Run <c>Deny Consent</c> and the buffer is cleared (GDPR-safe): what waited is
+    /// dropped, never sent, and a started backend is told to stop ("collection off").
     /// </summary>
     public class AnalyticsDemo : MonoBehaviour
     {
@@ -33,7 +34,7 @@ namespace TK.Analytics.Samples.AnalyticsDemo
         [ContextMenu("Start Backends")]
         private void StartBackends()
         {
-            Debug.Log("[AnalyticsDemo] StartAsync() — initializing backends.");
+            Debug.Log("[AnalyticsDemo] StartAsync() — backends start now, or with the consent if there is none yet.");
             _ = _analytics.StartAsync();
         }
 

@@ -19,8 +19,13 @@ var analytics = new AnalyticsService(new IAnalyticsBackend[] { new FirebaseAnaly
 
 Notes:
 
-- `InitializeAsync` calls `FirebaseApp.CheckAndFixDependenciesAsync()`. If your game already
-  initializes Firebase centrally on boot, drop that and just `return Task.CompletedTask`.
+- `InitializeAsync` calls `FirebaseApp.CheckAndFixDependenciesAsync()`, after the player's consent. If
+  your game initializes Firebase centrally instead, drop that, just `return Task.CompletedTask`, and
+  have that start wait for the consent too.
+- `SetCollectionEnabled` calls `FirebaseAnalytics.SetAnalyticsCollectionEnabled`. Crashlytics has a
+  switch of its own (`Crashlytics.IsCrashlyticsCollectionEnabled`): add it to your copy if you use it.
+- **On Android Firebase starts with the app, before this code.** Put the lines from "Firebase and the
+  player's consent" in the package README into your manifest, or it runs before the player is asked.
 - `LogPurchase` logs a GA4 `purchase` event **cross-platform** — the common reference guards it with
   `#if UNITY_IOS` and so drops Android purchases; this one doesn't.
 - `LogAdRevenue` logs `ad_impression` with `ad_platform = "AppLovin"` (MAX is where com.tk.ads sources
@@ -40,11 +45,15 @@ var tokens = new Dictionary<string, string>
     { "level_start", "abc123" },
     { "tutorial_complete", "def456" },
 };
-var adjust = new AdjustAnalyticsBackend(tokens, purchaseEventToken: "ghi789");
+var config = new AdjustConfig("your-app-token", AdjustEnvironment.Production);
+var adjust = new AdjustAnalyticsBackend(tokens, purchaseEventToken: "ghi789", config: config);
 var analytics = new AnalyticsService(new IAnalyticsBackend[] { adjust });
 ```
 
-- `InitializeAsync` is a no-op — initialize Adjust centrally via its own config.
+- `SetCollectionEnabled` calls `Adjust.Enable()` / `Adjust.Disable()`. The first "on" also starts Adjust
+  with the `AdjustConfig` you pass, so it does not run before the player's consent. Leave `config` out if
+  the game starts Adjust elsewhere; that start has to wait for the consent by itself. With the `Adjust`
+  prefab in a scene, keep its **Start SDK Manually** on.
 - `SetUserProperty`/`SetUserId` map to Adjust global callback parameters (`user_id` for the id) —
   Adjust has no first-class user properties.
 

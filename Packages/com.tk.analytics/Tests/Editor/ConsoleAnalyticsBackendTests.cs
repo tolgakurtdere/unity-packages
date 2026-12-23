@@ -39,5 +39,18 @@ namespace TK.Analytics.Tests
 
             new ConsoleAnalyticsBackend().Flush();
         }
+
+        // 4
+        [Test]
+        public void SetCollectionEnabled_WritesToConsole()
+        {
+            var backend = new ConsoleAnalyticsBackend();
+
+            LogAssert.Expect(LogType.Log, new Regex("collection on"));
+            backend.SetCollectionEnabled(true);
+
+            LogAssert.Expect(LogType.Log, new Regex("collection off"));
+            backend.SetCollectionEnabled(false);
+        }
     }
 }

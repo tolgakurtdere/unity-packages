@@ -8,6 +8,8 @@ namespace TK.Analytics
     /// <summary>
     /// Multi-backend analytics service. Fans every operation out to all backends, gates dispatch on
     /// enabled/consent/started, and buffers (in order, params preserved) whatever cannot dispatch yet.
+    /// No backend starts before the consent is granted, and every started backend is told whether it may
+    /// gather data on its own (<see cref="IAnalyticsBackend.SetCollectionEnabled"/>).
     /// Each backend call is isolated in try/catch so one throwing backend never blocks the others.
     /// Main-thread-affine: no locking; background-thread callers marshal to the main thread first.
     /// </summary>
@@ -15,8 +17,12 @@ namespace TK.Analytics
     {
         private readonly List<IAnalyticsBackend> _backends;
         private readonly Queue<Action<IAnalyticsBackend>> _queue = new();
-        private Task _startTask;
+        private Task _startTask = Task.CompletedTask;
+        private bool _startRequested;
+        private bool _starting;
+        private int _startedCount;       // the backends before this index have started
         private bool _enabled = true;
+        private bool _collecting;        // what the started backends were last told
 
         public AnalyticsService(IEnumerable<IAnalyticsBackend> backends)
         {
@@ -25,6 +31,8 @@ namespace TK.Analytics
         }
 
         public AnalyticsConsent Consent { get; private set; } = AnalyticsConsent.Unknown;
+
+        /// <summary>True once every backend has started, which takes both StartAsync and a granted consent.</summary>
         public bool IsStarted { get; private set; }
 
         public bool IsEnabled
@@ -33,11 +41,13 @@ namespace TK.Analytics
             set
             {
                 _enabled = value;
-                if (value) TryFlushQueue();   // re-enabling resumes a paused flush
+                TellCollection();  // before the flush: a backend that is off may drop what it gets
+                TryFlushQueue();   // re-enabling resumes a paused flush
             }
         }
 
-        private bool IsDispatchAllowed => IsStarted && _enabled && Consent == AnalyticsConsent.Granted;
+        private bool IsCollectionAllowed => _enabled && Consent == AnalyticsConsent.Granted;
+        private bool IsDispatchAllowed => IsStarted && IsCollectionAllowed;
 
         // ── Ingestion ──
 
@@ -64,17 +74,18 @@ namespace TK.Analytics
 
         private void Dispatch(Action<IAnalyticsBackend> op)
         {
-            for (var i = 0; i < _backends.Count; i++)
-            {
-                try { op(_backends[i]); }
-                catch (Exception exception) { Debug.LogException(exception); }
-            }
+            for (var i = 0; i < _backends.Count; i++) Call(_backends[i], op);
+        }
+
+        private static void Call(IAnalyticsBackend backend, Action<IAnalyticsBackend> op)
+        {
+            try { op(backend); }
+            catch (Exception exception) { Debug.LogException(exception); }
         }
 
         private void TryFlushQueue()
         {
-            if (!IsDispatchAllowed) return;
-            while (_queue.Count > 0)
+            while (IsDispatchAllowed && _queue.Count > 0)
                 Dispatch(_queue.Dequeue());
         }
 
@@ -83,28 +94,55 @@ namespace TK.Analytics
         public void SetConsent(bool granted)
         {
             Consent = granted ? AnalyticsConsent.Granted : AnalyticsConsent.Denied;
-            if (granted) TryFlushQueue();
-            else _queue.Clear();   // denied: discard buffered ops, never send
+            if (!granted) _queue.Clear();   // denied: discard buffered ops, never send
+            TellCollection();
+            _ = StartBackends();            // a start that waited for the consent; it flushes the buffer
         }
+
+        /// <summary>Passes a change of the collection state on to the backends that have started.</summary>
+        private void TellCollection()
+        {
+            if (_collecting == IsCollectionAllowed) return;
+            _collecting = IsCollectionAllowed;
+            for (var i = 0; i < _startedCount; i++) TellCollection(_backends[i]);
+        }
+
+        // Reads the field, so that a change made from inside one of these calls is the last word for all.
+        private void TellCollection(IAnalyticsBackend backend) => Call(backend, b => b.SetCollectionEnabled(_collecting));
 
         // ── Lifecycle ──
 
         public Task StartAsync()
         {
-            if (_startTask != null) return _startTask;   // single-flight
-            _startTask = StartInternalAsync();
+            _startRequested = true;
+            return StartBackends();
+        }
+
+        private Task StartBackends()
+        {
+            // Nothing to wait for without a consent: the start comes with SetConsent(true).
+            if (!_startRequested || Consent != AnalyticsConsent.Granted) return Task.CompletedTask;
+            if (!_starting) _startTask = StartBackendsAsync();   // single-flight; goes on where the last one ended
             return _startTask;
         }
 
-        private async Task StartInternalAsync()
+        private async Task StartBackendsAsync()
         {
-            for (var i = 0; i < _backends.Count; i++)
+            _starting = true;
+
+            // A consent taken back on the way keeps the rest from starting; the next one goes on from there.
+            while (_startedCount < _backends.Count && Consent == AnalyticsConsent.Granted)
             {
-                try { await _backends[i].InitializeAsync(); }
+                var backend = _backends[_startedCount];
+                try { await backend.InitializeAsync(); }
                 catch (Exception exception) { Debug.LogException(exception); }
+
+                _startedCount++;
+                TellCollection(backend);   // "off" too: a backend may have kept an "on" from an earlier launch
             }
 
-            IsStarted = true;
+            _starting = false;
+            IsStarted = _startedCount == _backends.Count;
             TryFlushQueue();
         }
 

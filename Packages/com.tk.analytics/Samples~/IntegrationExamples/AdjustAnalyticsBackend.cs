@@ -18,22 +18,46 @@ namespace TK.Analytics.Samples.IntegrationExamples
     {
         private readonly IReadOnlyDictionary<string, string> _eventTokens;
         private readonly string _purchaseEventToken;
+        private readonly AdjustConfig _config;
+        private bool _started;
 
         /// <param name="eventTokens">Maps an analytics event name to its Adjust event token. Events not
         /// present here are not sent to Adjust.</param>
         /// <param name="purchaseEventToken">Adjust token for the purchase revenue event; leave null to
         /// not forward purchases to Adjust.</param>
+        /// <param name="config">With it, this backend starts Adjust, after the player's consent. Leave it null
+        /// if the game starts Adjust elsewhere; that start has to wait for the consent by itself.</param>
         public AdjustAnalyticsBackend(IReadOnlyDictionary<string, string> eventTokens = null,
-            string purchaseEventToken = null)
+            string purchaseEventToken = null, AdjustConfig config = null)
         {
             _eventTokens = eventTokens;
             _purchaseEventToken = purchaseEventToken;
+            _config = config;
         }
 
         public string Name => "Adjust";
 
-        /// <summary>No-op: the game initializes Adjust centrally via its own config/SDK start.</summary>
+        /// <summary>Nothing to start here: Adjust starts with the first "on", which comes right after this.</summary>
         public Task InitializeAsync() => Task.CompletedTask;
+
+        /// <summary>
+        /// Turns the whole of Adjust on or off, its own session tracking included. Adjust keeps the state
+        /// between launches. The first "on" starts it with the config given, if any, so that it never runs
+        /// while it may not collect.
+        /// </summary>
+        public void SetCollectionEnabled(bool enabled)
+        {
+            if (!enabled)
+            {
+                Adjust.Disable();
+                return;
+            }
+
+            Adjust.Enable();
+            if (_config == null || _started) return;
+            _started = true;
+            Adjust.InitSdk(_config);
+        }
 
         public void LogEvent(AnalyticsEvent evt)
         {

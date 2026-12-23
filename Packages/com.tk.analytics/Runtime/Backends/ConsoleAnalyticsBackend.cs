@@ -14,6 +14,9 @@ namespace TK.Analytics
 
         public Task InitializeAsync() => Task.CompletedTask;
 
+        public void SetCollectionEnabled(bool enabled) =>
+            Debug.Log($"[Analytics] collection {(enabled ? "on" : "off")}");
+
         public void LogEvent(AnalyticsEvent evt)
         {
             var sb = new StringBuilder();

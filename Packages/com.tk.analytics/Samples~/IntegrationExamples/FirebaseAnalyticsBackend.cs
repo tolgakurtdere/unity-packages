@@ -18,14 +18,24 @@ namespace TK.Analytics.Samples.IntegrationExamples
         public string Name => "Firebase";
 
         /// <summary>
-        /// Resolves Google Play services dependencies, then Firebase is ready to log. If your game
-        /// already initializes Firebase centrally (its own <see cref="FirebaseApp.CheckAndFixDependenciesAsync"/>
-        /// on boot), you can drop this call and just <c>return Task.CompletedTask</c> here.
+        /// Resolves Google Play services dependencies, then Firebase is ready to log. The service calls this
+        /// only after the player's consent. If your game initializes Firebase centrally instead (its own
+        /// <see cref="FirebaseApp.CheckAndFixDependenciesAsync"/>), drop this call and just
+        /// <c>return Task.CompletedTask</c>, and have that start wait for the consent too. On Android Firebase
+        /// also starts with the app, before any C# code, unless the manifest says otherwise: see "Firebase
+        /// and the player's consent" in the package README.
         /// </summary>
         public async Task InitializeAsync()
         {
             await FirebaseApp.CheckAndFixDependenciesAsync();
         }
+
+        /// <summary>
+        /// Turns Firebase's own gathering (first opens, sessions, screens) on or off. Firebase keeps the value
+        /// between launches. Crashlytics has a switch of its own: if your game uses it, set
+        /// <c>Firebase.Crashlytics.Crashlytics.IsCrashlyticsCollectionEnabled = enabled</c> here as well.
+        /// </summary>
+        public void SetCollectionEnabled(bool enabled) => FirebaseAnalytics.SetAnalyticsCollectionEnabled(enabled);
 
         public void LogEvent(AnalyticsEvent evt)
         {

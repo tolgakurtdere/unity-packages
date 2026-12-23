@@ -14,6 +14,9 @@ namespace TK.Analytics.Tests
         // Knobs
         public bool ThrowOnInit;
         public bool ThrowOnLogEvent;
+        public bool ThrowOnSetCollection;
+        /// <summary>When set, InitializeAsync ends only once the test completes it.</summary>
+        public TaskCompletionSource<bool> PendingInit;
 
         // Recorded
         public int InitializeCalls;
@@ -23,14 +26,24 @@ namespace TK.Analytics.Tests
         public readonly List<AnalyticsAdRevenue> AdRevenues = new();
         public readonly Dictionary<string, string> UserProperties = new();
         public string UserId;
+        /// <summary>Every value SetCollectionEnabled was called with, in order.</summary>
+        public readonly List<bool> Collection = new();
         /// <summary>Ordered trace of every op, for order-sensitive assertions.</summary>
         public readonly List<string> Trace = new();
 
         public Task InitializeAsync()
         {
             InitializeCalls++;
+            Trace.Add("init");
             if (ThrowOnInit) throw new InvalidOperationException("fake: init threw");
-            return Task.CompletedTask;
+            return PendingInit != null ? PendingInit.Task : Task.CompletedTask;
+        }
+
+        public void SetCollectionEnabled(bool enabled)
+        {
+            Collection.Add(enabled);
+            Trace.Add(enabled ? "collection:on" : "collection:off");
+            if (ThrowOnSetCollection) throw new InvalidOperationException("fake: setcollection threw");
         }
 
         public void LogEvent(AnalyticsEvent evt)

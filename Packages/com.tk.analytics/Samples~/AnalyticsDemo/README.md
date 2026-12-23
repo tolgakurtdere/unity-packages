@@ -20,9 +20,9 @@ demo actions:
 
 | Menu entry | What it does |
 | --- | --- |
-| Start Backends | `StartAsync()` — initializes every backend, marks the service started. |
-| Grant Consent | `SetConsent(true)` — opens the gate; if started, buffered ops flush now, in order. |
-| Deny Consent | `SetConsent(false)` — clears the buffer and blocks dispatch (GDPR-safe). |
+| Start Backends | `StartAsync()` — starts every backend; without a consent yet, they start once it is granted. |
+| Grant Consent | `SetConsent(true)` — starts the backends if asked to, tells them to collect, and flushes the buffer in order. |
+| Deny Consent | `SetConsent(false)` — clears the buffer, blocks dispatch, and tells started backends to stop collecting. |
 | Log Test Event | `demo_event` with a `score` (long) and `mode` (string) parameter. |
 | Log Test Purchase | `LogPurchase` for a demo product. |
 | Log Test Ad Revenue | `LogAdRevenue` for a demo rewarded impression. |
@@ -35,9 +35,11 @@ The point of this demo is the gating/buffering behavior, so try this order:
 
 1. Press Play, then **Log Test Event** — nothing prints. The event is buffered because dispatch isn't
    allowed yet (the service is neither started nor consented).
-2. **Start Backends**, then **Grant Consent** — the buffered event now flushes to the Console, in
-   order, with its parameters intact.
-3. Restart and instead run **Deny Consent** after buffering an event — the buffer is cleared and the
+2. **Start Backends** — still nothing: no backend starts without the player's consent.
+3. **Grant Consent** — the backend starts, prints `[Analytics] collection on`, and the buffered event
+   flushes to the Console with its parameters intact.
+4. **Deny Consent** — `[Analytics] collection off`; later events are dropped.
+5. Restart and instead run **Deny Consent** after buffering an event — the buffer is cleared and the
    event is dropped, never sent.
 
 `AnalyticsDemo` sets itself as the ambient `Analytics.Instance` in `Awake`, so the `Log*` context

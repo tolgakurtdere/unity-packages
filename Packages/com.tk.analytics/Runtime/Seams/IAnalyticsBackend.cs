@@ -12,7 +12,21 @@ namespace TK.Analytics
     public interface IAnalyticsBackend
     {
         string Name { get; }
+
+        /// <summary>
+        /// Starts the SDK. Called once, and only after the player's consent: an SDK that is started
+        /// somewhere else as well does not wait for it.
+        /// </summary>
         Task InitializeAsync();
+
+        /// <summary>
+        /// Turns on or off what the SDK gathers and sends on its own (sessions, screens, first opens).
+        /// Called right after <see cref="InitializeAsync"/> with the state in force, "off" included, and
+        /// then at every change. On while the consent is granted and <see cref="IAnalytics.IsEnabled"/>
+        /// is true. An SDK that gathers nothing by itself leaves this empty.
+        /// </summary>
+        void SetCollectionEnabled(bool enabled);
+
         void LogEvent(AnalyticsEvent evt);
         void LogPurchase(AnalyticsPurchase purchase);
         void LogAdRevenue(AnalyticsAdRevenue adRevenue);

@@ -92,6 +92,23 @@ namespace TK.Analytics.Tests
 
         // 6
         [Test]
+        public async Task BufferedBeforeDenied_IsNotSentByALaterConsent()
+        {
+            var backend = new FakeAnalyticsBackend();
+            var service = NewService(backend);
+
+            service.LogEvent("a");
+            service.SetConsent(false);
+            service.SetConsent(true);
+            await service.StartAsync();
+            service.LogEvent("b");
+
+            Assert.AreEqual(1, backend.Events.Count, "what waited for the answer is gone with the no");
+            Assert.AreEqual("b", backend.Events[0].Name);
+        }
+
+        // 7
+        [Test]
         public async Task Disabled_DropsEvent_NotBuffered()
         {
             var backend = new FakeAnalyticsBackend();
@@ -108,7 +125,7 @@ namespace TK.Analytics.Tests
             Assert.AreEqual(0, backend.Events.Count, "re-enabling does not recover a dropped op");
         }
 
-        // 7
+        // 8
         [Test]
         public async Task StartAsync_InitializesAllBackends_Once_SingleFlight()
         {
@@ -116,6 +133,7 @@ namespace TK.Analytics.Tests
             var b = new FakeAnalyticsBackend("b");
             var service = NewService(a, b);
 
+            service.SetConsent(true);
             await service.StartAsync();
             Assert.AreEqual(1, a.InitializeCalls);
             Assert.AreEqual(1, b.InitializeCalls);
@@ -125,7 +143,7 @@ namespace TK.Analytics.Tests
             Assert.AreEqual(1, b.InitializeCalls);
         }
 
-        // 8
+        // 9
         [Test]
         public async Task Purchase_BufferedThenDispatched_FieldsIntact()
         {
@@ -145,7 +163,7 @@ namespace TK.Analytics.Tests
             Assert.AreEqual(1, backend.Purchases[0].Quantity);
         }
 
-        // 9
+        // 10
         [Test]
         public async Task AdRevenue_Dispatched_FieldsIntact()
         {
@@ -166,7 +184,7 @@ namespace TK.Analytics.Tests
             Assert.AreEqual("main", backend.AdRevenues[0].Placement);
         }
 
-        // 10
+        // 11
         [Test]
         public async Task UserPropertyAndUserId_Dispatched()
         {
@@ -183,7 +201,7 @@ namespace TK.Analytics.Tests
             Assert.AreEqual("u", backend.UserId);
         }
 
-        // 11
+        // 12
         [Test]
         public async Task Buffer_ReplaysInFifoOrder()
         {
@@ -197,10 +215,11 @@ namespace TK.Analytics.Tests
 
             await service.StartAsync();
 
-            CollectionAssert.AreEqual(new[] { "userid:u", "event:e1", "event:e2" }, backend.Trace);
+            CollectionAssert.AreEqual(
+                new[] { "init", "collection:on", "userid:u", "event:e1", "event:e2" }, backend.Trace);
         }
 
-        // 12
+        // 13
         [Test]
         public async Task FanOut_AllBackendsReceive()
         {
@@ -216,7 +235,7 @@ namespace TK.Analytics.Tests
             Assert.AreEqual(1, b.Events.Count);
         }
 
-        // 13
+        // 14
         [Test]
         public async Task BackendThrowsInLogEvent_OthersStillReceive()
         {
@@ -233,7 +252,7 @@ namespace TK.Analytics.Tests
             Assert.AreEqual(1, b.Events.Count, "a throwing must not block b");
         }
 
-        // 14
+        // 15
         [Test]
         public async Task BackendThrowsInInit_StartCompletes_ServiceUsable()
         {
@@ -253,7 +272,7 @@ namespace TK.Analytics.Tests
             Assert.AreEqual(1, b.Events.Count, "service usable after a failed init");
         }
 
-        // 15
+        // 16
         [Test]
         public async Task Flush_CallsBackendFlush_WhenReady()
         {
@@ -268,7 +287,7 @@ namespace TK.Analytics.Tests
             Assert.AreEqual(1, backend.FlushCalls);
         }
 
-        // 16
+        // 17
         [Test]
         public void Flush_BeforeReady_NoOp()
         {
@@ -280,7 +299,7 @@ namespace TK.Analytics.Tests
             Assert.AreEqual(0, backend.FlushCalls);
         }
 
-        // 17
+        // 18
         [Test]
         public void Consent_Property_Reflects_Transitions()
         {

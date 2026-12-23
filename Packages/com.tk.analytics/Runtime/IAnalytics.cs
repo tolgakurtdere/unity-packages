@@ -10,7 +10,10 @@ namespace TK.Analytics
     /// </summary>
     public interface IAnalytics
     {
-        /// <summary>Runtime kill-switch. False = inert: new ops dropped, flush paused (buffer kept).</summary>
+        /// <summary>
+        /// Runtime kill-switch. False = inert: new ops dropped, flush paused (buffer kept), and the started
+        /// backends told to gather nothing on their own. It does not hold a start back.
+        /// </summary>
         bool IsEnabled { get; set; }
 
         void LogEvent(string name);
@@ -20,13 +23,20 @@ namespace TK.Analytics
         void SetUserProperty(string key, string value);
         void SetUserId(string userId);
 
-        /// <summary>true → flush the buffer and allow dispatch; false → clear the buffer and block.</summary>
+        /// <summary>
+        /// true → start the backends if StartAsync was called before, let them gather data, flush the buffer
+        /// and allow dispatch; false → clear the buffer, block, and tell the started backends to gather nothing.
+        /// </summary>
         void SetConsent(bool granted);
 
         /// <summary>Ask each backend to flush its own native buffer (no-op if dispatch not yet allowed).</summary>
         void Flush();
 
-        /// <summary>Initialize all backends, mark started, then flush if the gate is open. Single-flight.</summary>
+        /// <summary>
+        /// Start the backends, then flush if the gate is open. No backend starts without the consent: until it
+        /// is granted this returns a completed task, and SetConsent(true) starts them. Call it again after that
+        /// to wait for the start under way. Each backend is initialized once.
+        /// </summary>
         Task StartAsync();
     }
 }
