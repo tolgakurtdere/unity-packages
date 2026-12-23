@@ -71,7 +71,7 @@ namespace TK.Localization.Samples.IntegrationExamples
             var result = await _service.SetLocaleAsync(locale);
 
             // The language before is back. Superseded needs nothing: the player tapped another row meanwhile.
-            if (result == LocaleChangeResult.NotLoaded)
+            if (result is LocaleChangeResult.NotLoaded or LocaleChangeResult.FontsNotLoaded)
                 Debug.LogWarning($"[LanguageSelector] '{locale.LocaleName}' could not be loaded.");
         }
     }

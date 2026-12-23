@@ -1,7 +1,7 @@
 # TK Localization
 
-A localization framework built on **Unity Localization** (`com.unity.localization`): per-locale **TMP font
-swapping** (font + material), an **RTL text-shaping pipeline** (Arabic/Farsi glyph shaping, tashkeel,
+A localization framework built on **Unity Localization** (`com.unity.localization`): **TMP fonts that load and
+unload with their language** (font + material, by Addressables), an **RTL text-shaping pipeline** (Arabic/Farsi glyph shaping, tashkeel,
 ligatures, rich-text tags) that sets each string's direction from its content, and a clean, injectable
 **locale selection + persistence** service. It extracts the genuinely reusable *mechanism* from a comprehensive game localization
 system and fixes that code's rough edges — no Odin dependency, correct per-locale font fallback, no silent
@@ -14,8 +14,8 @@ assets, and its own table-name / key conventions.
 
 | Module | Location | What it gives you |
 | --- | --- | --- |
-| Font map | `Runtime/Fonts/LocaleFontMap.cs`, `LocaleFontInfo.cs` | `LocaleFontInfo` — one locale's TMP font + optional material + RTL flag (ScriptableObject). `LocaleFontMap` — locale→font map with a **mandatory Fallback**; `Resolve(locale)` returns the mapped font, else the **requested** locale's fallback chain, else Fallback — never null while Fallback is set. |
-| Font components | `Runtime/Fonts/FontLocalizer.cs`, `Runtime/Text/LocalizedTmpText.cs` | `FontLocalizer` — drop-on `TMP_Text` component that applies the locale font/material and re-applies on every locale change (font only). `LocalizedTmpText` — all-in-one: resolves a `LocalizedString`, writes it with the direction its content needs (RTL shaped and right-to-left), and swaps the font — no `LocalizeStringEvent` wiring needed. |
+| Fonts | `Runtime/Fonts/LocaleFontMap.cs`, `LocaleFontInfo.cs`, `LocaleFonts.cs`, `ILocaleFontLoader.cs` | `LocaleFontMap` — one text style's fonts by language: a direct, mandatory fallback font and an Addressables reference for each language that needs its own. `LocaleFonts` — given to the service, it loads a language's fonts before the language comes in and lets the old ones go after it. |
+| Font components | `Runtime/Fonts/FontLocalizer.cs`, `Runtime/Text/LocalizedTmpText.cs` | `FontLocalizer` — drop-on `TMP_Text` component that wears the font of the language in force, active or not (font only). `LocalizedTmpText` — all-in-one: resolves a `LocalizedString`, writes it with the direction its content needs (RTL shaped and right-to-left), and puts on the font with it — no `LocalizeStringEvent` wiring needed. |
 | RTL | `Runtime/Rtl/RtlText.cs` (+ `Runtime/Rtl/` pipeline), `Runtime/Text/TmpRtl.cs` | `TmpRtl.SetText(text, value)` — writes a string to a `TMP_Text` with its direction: RTL content shaped and laid out right-to-left, anything else as is, left-to-right. `RtlText` — pure `IsRtl(string)` / `Fix(string)`, the shaping under it (glyph forms, tashkeel, ligatures, rich-text tags; LTR passes through). The pipeline is adapted from RTLTMPro (MIT; see `Third Party Notices.md`). |
 | Locale service | `Runtime/Locale/LocaleService.cs`, `LocaleChangeResult.cs`, `LocaleSelection.cs`, `ILocalePersistence.cs`, `PlayerPrefsLocalePersistence.cs` | `LocaleService` — selection/persistence/init/events over Unity Localization, with changes that can be awaited and a way back to the device's language; `IsRtl` via `CultureInfo` (no hardcoded code list). `ILocalePersistence` seam + `PlayerPrefsLocalePersistence` (game-provided key). `LocaleSelection.Choose` — pure saved→startup→first decision. |
 
@@ -30,14 +30,14 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localiz
 Pinned to a released version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.3.1
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.4.0
 ```
 
-Its dependencies — `com.unity.localization` and `com.unity.ugui` (which provides TextMeshPro in Unity 6) —
-are both on Unity's **default registry**, so there is **no scoped registry to add**; the git URL is all you
-need. This package ships the localization *mechanism* only — **the game sets up its own Unity Localization
-project**: the Localization Settings asset, Available Locales, String Table Collections, and the TMP font
-assets. To see this package's tests in your own project's Test Runner, add `"com.tk.localization"`
+Its dependencies — `com.unity.localization`, `com.unity.addressables` and `com.unity.ugui` (which provides
+TextMeshPro in Unity 6) — are all on Unity's **default registry**, so there is **no scoped registry to add**; the
+git URL is all you need. This package ships the localization *mechanism* only — **the game sets up its own Unity
+Localization project**: the Localization Settings asset, Available Locales, String Table Collections, and the TMP
+font assets. To see this package's tests in your own project's Test Runner, add `"com.tk.localization"`
 to your project's `Packages/manifest.json` `testables`.
 
 ## Quickstart
@@ -54,28 +54,75 @@ to your project's `Packages/manifest.json` `testables`.
    ```
 
 3. On a `TMP_Text`, add **`LocalizedTmpText`** (`Add Component → TK Localization → Localized TMP Text`),
-   assign a **Localized String** (your table + entry) and a **LocaleFontMap** (see **Fonts**). That's it —
-   the text and font now follow the selected locale.
+   assign a **Localized String** (your table + entry) and, where a language needs a font of its own, a
+   **LocaleFontMap** (see **Fonts**). That's it — the text and font now follow the language.
 
 To switch language at runtime, `await service.SetLocaleAsync("tr")` (or pass a `Locale`); every component
 updates on its own. See the **Integration Examples** sample for a generic language picker.
 
 ## Fonts
 
-`LocaleFontMap` is a ScriptableObject (`Assets → Create → TK/Localization/Locale Font Map`) that maps each
-locale to a `LocaleFontInfo` (font + optional material + RTL flag). It has a **mandatory Fallback**:
+Only the fonts of the language in force are in memory. A `LocaleFontMap` is one text style (a title's bold, a
+body's medium), an asset (`Assets → Create → TK/Localization/Locale Font Map`) with:
 
-- `Resolve(locale)` returns the mapped `LocaleFontInfo` for that locale; if unmapped, it walks the
-  **requested** locale's `GetFallbacks()` chain; if still nothing, it returns **Fallback**.
-- With Fallback assigned it **never returns null**, so an unmapped locale still renders with a real font —
-  no silent missing-font. If Fallback is left empty, `Resolve` logs an error and returns null (the only null
-  path — a config mistake, not per-locale silence).
+- a **fallback font**, a direct reference that is always in memory: every language without an entry wears it, so
+  make your texts with it. It is mandatory. Its material is optional: name it where the style has one of its own,
+  such as an outline;
+- an **entry** for each language that needs another font: the locale's code, the font as an Addressables reference,
+  and an optional material. A locale without an entry takes that of the first of its own fallbacks with one.
 
-The font components apply the resolved info to the `TMP_Text`: `font`, and `fontSharedMaterial` only when the
-info's Material is set. They leave the text direction alone: it follows each string's content (see **RTL**),
-since a score or a Latin word in an Arabic locale must still read left-to-right. The info's RTL flag is not
-applied to text; it stays for your own layout (for example mirroring a screen). See the **Font Setup** sample
-for the full walkthrough.
+Give every map to the service, and it does the rest:
+
+```csharp
+[SerializeField] private LocaleFontMap[] _fontMaps;
+
+var fonts = new LocaleFonts(_fontMaps);
+var service = new LocaleService(new PlayerPrefsLocalePersistence("your.game.localeCode"), fonts, "UI");
+```
+
+**A change of language**, in this order: the new language's fonts load; Unity switches and the tables load; the
+choice is saved; every text wears its new font; `OnLocaleChanged` is raised; the old fonts are let go. So a handler
+can measure its texts, and can replace what it made of an old font, such as a copy of its material.
+
+- **Fonts that do not load:** the change ends as `FontsNotLoaded` and nothing changed, the saved choice included.
+- **Another choice while they load** ends the first at once and does not wait for its fonts.
+- **At the start** they load beside the tables. Where they do not load, the project's own language comes in (Unity's
+  Project Locale if it is available, else the first available), the saved choice stays for the next start, and
+  `InitializeAsync` answers `FontsNotLoaded`. A language whose fonts or tables are not in wears the fallback fonts.
+- **A language without an entry** loads nothing and waits for nothing.
+- A font that several maps or two languages name is loaded once. There is no time limit on a load.
+
+**The texts.** `LocalizedTmpText` puts on the font with its words; only at the start, where both load together, words
+that come first wear the fallback font until it ends. `FontLocalizer` handles the font alone, for words that come from
+code:
+
+- It wears its font as it is enabled, and changes with the language **also while it is off**, since the old font
+  leaves memory. `Apply()` puts the font on before the object is ever active.
+- `Map` can be set from code: a tab's label that turns bold wears the other map's font at once.
+- `HoldFont(font)` keeps a font whatever the language, for a language's own name in a list of languages, until
+  `FollowLanguage()`. Loading and keeping that font is yours; a small font with only the names' letters is enough.
+- `Preview("ja")` (Editor only) puts on that language's font from the project until `EndPreview()`: a test or a tool
+  can measure a screen in every language, and nothing is loaded or selected. End it before you save a scene or a
+  prefab, or the text keeps a direct reference to that font.
+- A text goes back to the fallback font in the map's fallback material, else in the material it was made with. A copy
+  made with `Instantiate` while another language is in force cannot know that one, and takes the font's own.
+
+**Bundles.** A font leaves memory only as its Addressables bundle does, and a bundle stays while any asset in it is in
+use. Keep each language's fonts and materials in bundles of their own: a group for the fonts alone, set to **Pack
+Separately** (a new group packs all it holds together), or a group for each language.
+`Tools → TK → Localization → Check Font Bundles` lists the bundles that hold a language's fonts with another's or with
+other assets, and the fonts that are not in Addressables; a player build logs the same as warnings, and
+`FontBundles.FindProblems()` gives it to a check of your own. Name a language's font nowhere but in the maps: a direct
+reference keeps it in memory, and the check does not look for one. In the Editor, with Addressables' "Use Asset
+Database" mode, nothing is unloaded.
+
+**Signs every font needs:** `…` (U+2026) and `_` (U+005F). TextMesh Pro looks for both in each font it puts on (it
+draws an underline and a strikethrough with `_`), and where one is missing it keeps the one of the font before, which
+may have left memory.
+
+`new LocaleFonts(loader, maps)` takes an `ILocaleFontLoader` of your own in place of Addressables, so that a test can
+hold a load back or fail it. The `LocaleFonts` is yours to `Dispose()` where the part of your game that made it ends
+before the game does: every font is let go. The **Font Setup** sample is the full walkthrough.
 
 ## RTL
 
@@ -106,9 +153,9 @@ The pipeline is adapted from RTLTMPro, under the MIT license; see `Third Party N
 - `InitializeAsync()` — the start. It selects the player's saved code if still available, else Unity
   Localization's startup choice, else the first available locale, and ends once that language's tables are in.
   It raises `OnLocaleChanged` and **saves nothing**: only the player's own choice is saved. Call it before
-  anything else uses Unity Localization, and the saved choice is the only language loaded. A `FontLocalizer`, a
-  `LocalizedTmpText` or a `LocalizedString` on the first screen counts: it starts Unity Localization as it is
-  enabled. So call it from an `Awake` that runs first (`[DefaultExecutionOrder]`, as the bootstrap sample does)
+  anything else uses Unity Localization, and the saved choice is the only language loaded. A `LocalizedTmpText` or
+  a `LocalizedString` on the first screen counts: it starts Unity Localization as it is enabled (a `FontLocalizer`
+  does not). So call it from an `Awake` that runs first (`[DefaultExecutionOrder]`, as the bootstrap sample does)
   or in a scene before that one. Called later it still ends in the right language, after two loads.
 - `SetLocaleAsync(string)` / `SetLocaleAsync(Locale)` — the player's choice (a language picker). It ends once
   the tables are in, the code is saved and `OnLocaleChanged` was raised:
@@ -118,6 +165,7 @@ The pipeline is adapted from RTLTMPro, under the MIT license; see `Third Party N
   | `Changed` | The language is in. |
   | `NotAvailable` | No such locale. Nothing changed. |
   | `NotLoaded` | Its tables did not load. The language before is selected again; nothing is saved or raised. |
+  | `FontsNotLoaded` | Its fonts did not load (see **Fonts**). Nothing changed. |
   | `Superseded` | A later change was asked for and decides instead. |
 
   Localized components follow Unity's own event, so on a `NotLoaded` they switch to the new locale and back.
@@ -149,6 +197,11 @@ The pipeline is adapted from RTLTMPro, under the MIT license; see `Third Party N
   variant matches depends on the tag the OS reports. Keep it in the list if you want the device language.
 - **Do not add Unity's `PlayerPrefLocaleSelector`** alongside `LocaleService`: it saves every startup pick
   itself, which brings back the sticky automatic choice. Persistence belongs to `ILocalePersistence`.
+- **Upgrading from 0.3.x, with a `LocaleFontMap`:** make the maps anew (see **Fonts**) and give them to the service;
+  without them the texts wear the fallback fonts. A `FontLocalizer` now follows the service, not Unity's own event.
+- **Upgrading from 0.3.x, with or without font maps:** `com.unity.addressables` 2.8.1 is a dependency now. Unity
+  Localization asks for 1.25.0 alone, so a project with nothing else on Addressables 2 moves from 1.x to 2.x by this
+  update: read Addressables' upgrade guide, and build its content again.
 - **Upgrading from 0.2.0:** `OnLocaleChanged` and the save now come after the new tables, not before
   `SetLocale` returns. An `ILocalePersistence` of your own must accept `Save(null)` ("no choice") before you
   call `FollowDeviceAsync`. The rest is in the changelog.
@@ -181,12 +234,15 @@ system) by implementing the interface — the package stays standalone (no `com.
 - **`LocalizedTmpText` needs no `LocalizeStringEvent`.** It subscribes to its `LocalizedString.StringChanged`
   (Unity's own event — fires immediately and on every locale change), so string + RTL + font all refresh
   automatically. Don't also add a `LocalizeStringEvent` to the same field.
-- **`FontLocalizer` is font-only.** It applies the locale font/material on locale change but does not set the
-  text by itself — use it when the string is managed elsewhere, and write that string with its
-  `SetText(value)` (or `TmpRtl.SetText(text, value)`) so RTL content is shaped and laid out right-to-left and
-  digits stay left-to-right. For all-in-one, use `LocalizedTmpText`.
-- **Assign the map's Fallback.** A `LocaleFontMap` with no Fallback is the one case `Resolve` returns null
-  (and logs an error). Always set it.
+- **`FontLocalizer` is font-only.** It does not set the text by itself — use it when the string is managed
+  elsewhere, and write that string with its `SetText(value)` (or `TmpRtl.SetText(text, value)`) so RTL content is
+  shaped and laid out right-to-left and digits stay left-to-right. With a `LocalizeStringEvent` the words can come a
+  frame or more before the font. For all-in-one, use `LocalizedTmpText`.
+- **Assign the map's fallback font.** Without it a text keeps the font it has, and an error is logged.
+- **A copy of a text (`Instantiate`) that was never enabled is unknown to the package.** If the language changes
+  before it is, it wakes with a font that is gone: TextMesh Pro logs a warning, and the text wears the right font in
+  the same call. Call its `Apply()` as you set it up and it changes with the others. (Without a TMP Settings asset in
+  the project TextMesh Pro throws there instead.)
 
 ## v2 reserves
 
@@ -195,7 +251,6 @@ Reserved, not built (no API break expected):
 - **Editor auto-wire tool** for bulk-tagging existing prefabs with the localizer components.
 - **RTL as a separate `TK.Localization.Rtl` asmdef** if standalone reuse (shaping without Unity
   Localization/TMP) is wanted.
-- **Addressable / async font loading** for large per-locale font atlases.
 - **A ready-made `LanguageSelector` prefab** (not just the sample script).
 - **A `com.tk.core` `ISaveSystem` persistence adapter** as a sample (wiring `ILocalePersistence` to
   core.Save) — kept out of the standalone package.

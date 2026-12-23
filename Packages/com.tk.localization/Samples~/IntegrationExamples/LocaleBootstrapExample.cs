@@ -11,8 +11,7 @@ namespace TK.Localization.Samples.IntegrationExamples
     /// Do this once, before anything else uses Unity Localization, so that one language alone is loaded. Keep the <see cref="LocaleService"/> instance around (a field on a bootstrapper,
     /// a service locator, your DI container) and hand it to whatever changes the language — e.g. the
     /// <see cref="LanguageSelectorExample"/>. In-scene <c>FontLocalizer</c> / <c>LocalizedTmpText</c>
-    /// components need no reference to it: they subscribe to Unity Localization's own events and refresh
-    /// whenever the selected locale changes.
+    /// components need no reference to it: they change with the language by themselves.
     /// </summary>
     [DefaultExecutionOrder(-1000)] // before the localized components of the first screen are enabled
     public sealed class LocaleBootstrapExample : MonoBehaviour
@@ -24,11 +23,19 @@ namespace TK.Localization.Samples.IntegrationExamples
         // Your String Table Collections: each change of language waits for them and fails where one is missing.
         private const string UiTable = "UI";
 
+        // One for each text style; empty where one font serves all your languages.
+        [SerializeField] private LocaleFontMap[] _fontMaps;
+
+        private LocaleFonts _fonts;
+
         public LocaleService Service { get; private set; }
+
+        private void OnDestroy() => _fonts?.Dispose(); // lets the language's fonts go
 
         private async void Awake()
         {
-            Service = new LocaleService(new PlayerPrefsLocalePersistence(LocaleKey), UiTable);
+            _fonts = new LocaleFonts(_fontMaps);
+            Service = new LocaleService(new PlayerPrefsLocalePersistence(LocaleKey), _fonts, UiTable);
             var result = await Service.InitializeAsync();
 
             Debug.Log($"[LocaleBootstrap] {result}. Current='{Service.Current?.LocaleName}', " +

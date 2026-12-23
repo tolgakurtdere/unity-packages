@@ -325,30 +325,32 @@ no `#if` at call sites. Re-declare the full set each launch; don't incrementally
 ### `com.tk.localization` — fonts + RTL + locale
 
 **When:** you ship multiple languages, especially with per-locale fonts or RTL (Arabic/Farsi).
-Standalone; deps (`com.unity.localization`, `com.unity.ugui`) are default-registry. **You set up your
+Standalone; deps (`com.unity.localization`, `com.unity.addressables`, `com.unity.ugui`) are default-registry. **You set up your
 own Unity Localization project** (Settings, locales, string tables, font assets) — this package is the
 mechanism, not the content.
 
 **Install** (pinned):
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.3.1
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.4.0
 ```
 
 **Setup:** `Edit → Project Settings → Localization` (create Settings, add locales, a String Table
-Collection). Create a font map: **Assets → Create → TK/Localization/Locale Font Map** and assign its
-**Fallback** (mandatory — an unassigned Fallback is the one case `Resolve` returns null).
+Collection). Where a language needs a font of its own, create a font map (**Assets → Create →
+TK/Localization/Locale Font Map**): the font your other languages share is its **Fallback Font**, and the
+language's own is an Addressables reference that loads and unloads with the language.
 
 **Wire:**
 
 ```csharp
 var locales = new LocaleService(new PlayerPrefsLocalePersistence("your.game.localeCode"), "UI"); // your tables
+// with font maps: new LocaleService(persistence, new LocaleFonts(fontMaps), "UI")
 Context.Register(locales);
 // in InitializeServicesAsync: await locales.InitializeAsync(); // saved → Unity startup choice → first
 ```
 
 On a `TMP_Text`, add **`Add Component → TK Localization → Localized TMP Text`**, assign a Localized
-String + a LocaleFontMap. That's it — string + RTL + font follow the selected locale, **no
+String and, where you have one, a LocaleFontMap. That's it — string + RTL + font follow the selected locale, **no
 `LocalizeStringEvent` wiring**. Switch at runtime: `await locales.SetLocaleAsync("tr")` — every component
 updates itself, and the answer says whether the language's tables are in. `FollowDeviceAsync()` goes back to
 the device's language.
@@ -483,13 +485,13 @@ the one you need) — there's no cross-package hard dependency.
 
 Be clear-eyed about what has and hasn't run:
 
-- **Unit-tested pure logic:** 853 EditMode tests across the packages (policy, state machines, catalogs,
-  parsing, RTL, selection, wall-clock regeneration), and 20 PlayMode tests of music playback, popup transitions and
+- **Unit-tested pure logic:** 924 EditMode tests across the packages (policy, state machines, catalogs,
+  parsing, RTL, selection, wall-clock regeneration), and 29 PlayMode tests of music playback, popup transitions and
   changes of language, run green in the dev harness.
 - **Never run on a device / store / configured project:** the IAP store flow, real MAX ad delivery,
-  device notifications, device haptic feedback, all `Samples~`, and the localization components with built string
-  tables (`LocaleService` has run in a game on an Android device) are **review-verified
-  only** — never compiled/exercised in the harness. Your **first integration is their first real run**;
+  device notifications, device haptic feedback and all `Samples~` are **review-verified
+  only** — never compiled/exercised in the harness. (Localization has: `LocaleService` in a game on an Android device,
+  and its fonts and components in a small desktop player with built tables and font bundles.) Your **first integration is their first real run**;
   budget time to validate each on-device (store sandbox, MAX Mediation Debugger, a real notification
   fire, a real haptic buzz, an actual locale switch).
 - **`SafeAreaFitter`** is tested with fake reads in the harness, whose screen has no notch: a real notch

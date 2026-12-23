@@ -1,10 +1,11 @@
 {
   "name": "com.tk.localization",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "displayName": "TK Localization",
-  "description": "Localization framework over Unity Localization: per-locale TMP font swapping, an RTL text-shaping pipeline, and an injectable locale selection/persistence service.",
+  "description": "Localization framework over Unity Localization: TMP fonts that load and unload with their language, an RTL text-shaping pipeline, and an injectable locale selection/persistence service.",
   "unity": "6000.0",
   "dependencies": {
+    "com.unity.addressables": "2.8.1",
     "com.unity.ugui": "2.0.0",
     "com.unity.localization": "1.5.12"
   },
@@ -16,7 +17,7 @@
   "samples": [
     {
       "displayName": "Font Setup",
-      "description": "How to build a LocaleFontMap and wire the localizer components.",
+      "description": "How to build a LocaleFontMap over Addressables fonts and wire the localizer components.",
       "path": "Samples~/FontSetup"
     },
     {

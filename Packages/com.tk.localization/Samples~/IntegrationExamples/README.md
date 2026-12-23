@@ -15,13 +15,14 @@ awaits `InitializeAsync()`, which selects the chosen locale (the player's saved 
 → first available), ends once its tables are in, and saves nothing:
 
 ```csharp
-var service = new LocaleService(new PlayerPrefsLocalePersistence("your.game.localeCode"), "UI"); // your tables
+var service = new LocaleService(new PlayerPrefsLocalePersistence("your.game.localeCode"), new LocaleFonts(fontMaps), "UI"); // your tables
 await service.InitializeAsync();
 ```
 
 The PlayerPrefs key is **the game's choice** — namespace it to your app. Keep the `service` instance around
 and hand it to whatever changes the language. In-scene components (`FontLocalizer` / `LocalizedTmpText`)
-need no reference to it — they subscribe to Unity Localization's own events and refresh on their own.
+need no reference to it — they change with the language by themselves. Leave the font maps out where one font
+serves all your languages.
 
 ## LanguageSelectorExample
 

@@ -5,6 +5,42 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-23
+
+### Added
+
+- **A language's fonts load and unload with it.** Give the game's maps to the service,
+  `new LocaleService(persistence, new LocaleFonts(maps), "UI")`, and only the fonts of the language in force are in
+  memory. They load by Addressables before Unity switches; every text wears them before `OnLocaleChanged`; the old
+  ones are let go after it. At the start they load beside the tables. A language without fonts of its own loads
+  nothing and waits for nothing.
+- **`LocaleChangeResult.FontsNotLoaded`.** At a change nothing changed, the saved choice included. At the start the
+  project's own language came in instead, and the saved choice stays for the next start.
+- **`FontLocalizer`:** `Map` can be set from code, `Apply()` also works while the object is inactive, `HoldFont` and
+  `FollowLanguage` for a text that keeps one font whatever the language, and in the Editor `Preview` and
+  `EndPreview`, which show a language's font without loading or selecting anything.
+- `ILocaleFontLoader`, for a game's tests: hold a font's load back, or fail it.
+- **Tools > TK > Localization > Check Font Bundles** lists the Addressables bundles that hold a language's fonts with
+  another language's or with other assets, which keep a font in memory after its language has left. A player build logs
+  the same as warnings.
+
+### Changed
+
+- **Breaking, for a game with a `LocaleFontMap`:** the map has a direct fallback font and entries by locale code with
+  Addressables references. `LocaleFontInfo` is an entry of the map and no asset any more, without its right-to-left
+  flag, which nothing read. Make the maps anew, put the languages' fonts in Addressables, and give the maps to the
+  service. `LocaleFontMap.Resolve` answers null for the fallback font, and `TmpFontApplier.Apply` takes the font and
+  the material.
+- **`FontLocalizer` follows `LocaleService`,** no longer Unity's own event, and changes while it is off too. It never
+  reads the selected locale: as it was enabled before the start had ended, that blocked the frame. Until then it
+  wears the fallback font.
+- A text put back on a font without a material of its own takes the font's own material; it used to keep the one it
+  had.
+- **`com.unity.addressables` 2.8.1 is a direct dependency.** Unity Localization brings in 1.25.0, so a project with
+  nothing else on Addressables 2 moves to it by this update.
+- A change that is replaced while Unity Localization still starts no longer selects its language first. Its result is
+  the same.
+
 ## [0.3.1] - 2026-12-23
 
 ### Fixed
