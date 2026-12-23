@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -242,6 +243,37 @@ namespace TK.RemoteConfig.Tests
 
             Assert.AreEqual(1.5f, rc.GetFloat("f", 0f)); // raw path narrows double→float
             Assert.AreEqual(1.5f, p.Value); // param path narrows too
+        }
+
+        // 14
+        [Test]
+        public void ToString_WritesADecimalTheSameInEveryCulture()
+        {
+            var rc = NewService(new FakeRemoteConfigBackend());
+            var number = rc.Double("d", 0.25);
+            var narrow = rc.Float("f", 1.5f);
+            var culture = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
+                Assert.AreEqual("0,5", 0.5.ToString(), "the culture writes a comma");
+
+                Assert.AreEqual("0.25", number.ToString());
+                Assert.AreEqual("1.5", narrow.ToString());
+            }
+            finally { CultureInfo.CurrentCulture = culture; }
+        }
+
+        // 15
+        [Test]
+        public void ToString_OfTheOtherTypes()
+        {
+            var rc = NewService(new FakeRemoteConfigBackend());
+
+            Assert.AreEqual("7", rc.Int("i", 7).ToString());
+            Assert.AreEqual("True", rc.Bool("b", true).ToString());
+            Assert.AreEqual("text", rc.String("s", "text").ToString());
+            Assert.AreEqual("", rc.String("none", null).ToString(), "no value gives an empty text");
         }
     }
 }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace TK.RemoteConfig
 {
@@ -12,7 +13,8 @@ namespace TK.RemoteConfig
 
             foreach (var part in csv.Split(','))
             {
-                if (int.TryParse(part.Trim(), out var n)) list.Add(n);
+                // Invariant: under a culture with another minus sign "-1" would be no number, and be left out.
+                if (int.TryParse(part.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)) list.Add(n);
             }
 
             return list;

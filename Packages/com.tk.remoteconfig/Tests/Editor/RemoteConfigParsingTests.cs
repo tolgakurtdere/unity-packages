@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -73,13 +74,30 @@ namespace TK.RemoteConfig.Tests
 
         // 4
         [Test]
+        public void ParseIntList_ReadsANegativeInEveryCulture()
+        {
+            // A culture can have another minus sign; the config always has "-".
+            var other = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+            other.NumberFormat.NegativeSign = "\u2212";
+            var culture = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = other;
+
+                CollectionAssert.AreEqual(new[] { -1, 5 }, RemoteConfigParsing.ParseIntList("-1,5"));
+            }
+            finally { CultureInfo.CurrentCulture = culture; }
+        }
+
+        // 5
+        [Test]
         public void ParseStringList_Basic()
         {
             var result = RemoteConfigParsing.ParseStringList("a,b,c");
             CollectionAssert.AreEqual(new[] { "a", "b", "c" }, result);
         }
 
-        // 5
+        // 6
         [Test]
         public void ParseStringList_TrimsAndDropsEmpty()
         {
@@ -87,7 +105,7 @@ namespace TK.RemoteConfig.Tests
             CollectionAssert.AreEqual(new[] { "a", "b" }, result); // whitespace-only and trailing empty dropped
         }
 
-        // 6
+        // 7
         [Test]
         public async Task ParseIntList_FromParam()
         {
@@ -103,7 +121,7 @@ namespace TK.RemoteConfig.Tests
             CollectionAssert.AreEqual(new[] { 1, 2 }, result);
         }
 
-        // 7
+        // 8
         [Test]
         public async Task GetObject_ParsesJson()
         {
@@ -120,7 +138,7 @@ namespace TK.RemoteConfig.Tests
             Assert.AreEqual("x", payload.S);
         }
 
-        // 8
+        // 9
         [Test]
         public async Task GetObject_MissingOrInvalid_ReturnsDefault()
         {
@@ -141,7 +159,7 @@ namespace TK.RemoteConfig.Tests
             Assert.AreSame(fallback, rc.GetObject("k", fallback));
         }
 
-        // 9
+        // 10
         [Test]
         public async Task GetObject_NewtonsoftRichTypes()
         {

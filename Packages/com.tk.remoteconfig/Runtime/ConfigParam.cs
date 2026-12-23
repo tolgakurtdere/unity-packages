@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 
 namespace TK.RemoteConfig
 {
@@ -26,7 +27,8 @@ namespace TK.RemoteConfig
 
         public static implicit operator T(ConfigParam<T> param) => param.Value;
 
-        public override string ToString() => Value?.ToString() ?? string.Empty;
+        /// <summary>The current value as text, a decimal with a point in every culture.</summary>
+        public override string ToString() => Convert.ToString(Value, CultureInfo.InvariantCulture) ?? string.Empty;
 
 #if UNITY_EDITOR || TEST_MODE
         public bool HasDebugOverride => RemoteConfigDebug.TryGet(Key, out _);
