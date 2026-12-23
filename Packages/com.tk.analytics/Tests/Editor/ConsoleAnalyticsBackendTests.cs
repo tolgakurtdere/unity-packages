@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
@@ -51,6 +52,25 @@ namespace TK.Analytics.Tests
 
             LogAssert.Expect(LogType.Log, new Regex("collection off"));
             backend.SetCollectionEnabled(false);
+        }
+
+        // 5
+        [Test]
+        public void Revenue_IsWrittenTheSameInEveryCulture()
+        {
+            var culture = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
+                var backend = new ConsoleAnalyticsBackend();
+
+                LogAssert.Expect(LogType.Log, new Regex(@"purchase 'p' 1\.99 USD"));
+                backend.LogPurchase(new AnalyticsPurchase("p", 1.99, "USD", "tx1"));
+
+                LogAssert.Expect(LogType.Log, new Regex(@"unit1 0\.25 USD"));
+                backend.LogAdRevenue(new AnalyticsAdRevenue("banner", "admob", "unit1", 0.25, "USD", "main"));
+            }
+            finally { CultureInfo.CurrentCulture = culture; }
         }
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Text;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -6,7 +7,8 @@ namespace TK.Analytics
 {
     /// <summary>
     /// Built-in, dependency-free backend that writes every call to the Unity console. Useful in-editor
-    /// and for QA; add it alongside real backends or use it alone. Requires no SDK.
+    /// and for QA; add it alongside real backends or use it alone. Requires no SDK. Numbers are written the
+    /// same in every culture, so that a log reads alike on every phone.
     /// </summary>
     public sealed class ConsoleAnalyticsBackend : IAnalyticsBackend
     {
@@ -35,10 +37,10 @@ namespace TK.Analytics
         }
 
         public void LogPurchase(AnalyticsPurchase p) =>
-            Debug.Log($"[Analytics] purchase '{p.ProductId}' {p.Price} {p.Currency} (tx {p.TransactionId}, qty {p.Quantity}, restore {p.IsRestore})");
+            Debug.Log(FormattableString.Invariant($"[Analytics] purchase '{p.ProductId}' {p.Price} {p.Currency} (tx {p.TransactionId}, qty {p.Quantity}, restore {p.IsRestore})"));
 
         public void LogAdRevenue(AnalyticsAdRevenue a) =>
-            Debug.Log($"[Analytics] adRevenue {a.Format} {a.AdNetwork} {a.AdUnitId} {a.Revenue} {a.Currency} placement={a.Placement}");
+            Debug.Log(FormattableString.Invariant($"[Analytics] adRevenue {a.Format} {a.AdNetwork} {a.AdUnitId} {a.Revenue} {a.Currency} placement={a.Placement}"));
 
         public void SetUserProperty(string key, string value) =>
             Debug.Log($"[Analytics] userProperty {key}={value}");

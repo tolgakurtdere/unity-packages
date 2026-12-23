@@ -1,3 +1,4 @@
+using System.Globalization;
 using NUnit.Framework;
 using TK.Analytics;
 
@@ -53,6 +54,21 @@ namespace TK.Analytics.Tests
         {
             Assert.AreEqual("k=v", AnalyticsParam.String("k", "v").ToString());
             Assert.AreEqual("n=3", AnalyticsParam.Long("n", 3).ToString());
+        }
+
+        // 6 — seen on a phone in Turkish: "duration_seconds=65,2166676".
+        [Test]
+        public void ToString_WritesADecimalTheSameInEveryCulture()
+        {
+            var culture = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
+                Assert.AreEqual("0,5", 0.5.ToString(), "the culture writes a comma");
+
+                Assert.AreEqual("d=65.25", AnalyticsParam.Double("d", 65.25).ToString());
+            }
+            finally { CultureInfo.CurrentCulture = culture; }
         }
     }
 }

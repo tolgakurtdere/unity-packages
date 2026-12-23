@@ -1,3 +1,5 @@
+using System;
+
 namespace TK.Analytics
 {
     public enum AnalyticsParamType { String, Long, Double, Bool }
@@ -25,6 +27,7 @@ namespace TK.Analytics
         public static AnalyticsParam Double(string key, double value) => new(key, AnalyticsParamType.Double, null, 0, value, false);
         public static AnalyticsParam Bool(string key, bool value)     => new(key, AnalyticsParamType.Bool, null, 0, 0, value);
 
+        /// <summary>key=value, a decimal with a point in every culture.</summary>
         public override string ToString()
         {
             object v = Type switch
@@ -35,7 +38,7 @@ namespace TK.Analytics
                 AnalyticsParamType.Bool   => BoolValue,
                 _ => null
             };
-            return $"{Key}={v}";
+            return FormattableString.Invariant($"{Key}={v}");
         }
     }
 }
