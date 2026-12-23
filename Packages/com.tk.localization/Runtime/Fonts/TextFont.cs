@@ -10,12 +10,14 @@ namespace TK.Localization
         private readonly TMP_Text _text;
         private readonly TMP_FontAsset _madeWith;
         private readonly Material _madeWithMaterial;
+        private readonly bool _isCopy; // made from a text that wore a language's font
 
         public TextFont(TMP_Text text)
         {
             _text = text;
             _madeWith = text.font;
             _madeWithMaterial = text.fontSharedMaterial;
+            _isCopy = LocaleFonts.IsALanguages(text.font);
         }
 
         public void Wear(LocaleFontMap map, Locale locale)
@@ -24,7 +26,12 @@ namespace TK.Localization
             else WearFallback(map);
         }
 
-        public void WearAsMade() => TmpFontApplier.Apply(_text, _madeWith, _madeWithMaterial);
+        /// <summary>The text has no map any more: it wears what it was made with, or a copy the fallback font of its last map.</summary>
+        public void WearAsMade(LocaleFontMap last)
+        {
+            if (_isCopy || !_madeWith) WearFallback(last);
+            else TmpFontApplier.Apply(_text, _madeWith, _madeWithMaterial);
+        }
 
         public void WearFallback(LocaleFontMap map)
         {

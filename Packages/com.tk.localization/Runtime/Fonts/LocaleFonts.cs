@@ -237,7 +237,16 @@ namespace TK.Localization
         /// </summary>
         internal static void WearAll()
         {
-            foreach (var text in new List<ILanguageText>(s_texts))
+            var texts = new HashSet<ILanguageText>(s_texts);
+            // A copy that was never active is not in the list, and wears the font of the text it was made from. Not in
+            // Edit mode: a text there may be an open scene's, which would be saved with a reference to that font.
+            if (Application.isPlaying)
+            {
+                FindIn<FontLocalizer>(texts);
+                FindIn<LocalizedTmpText>(texts);
+            }
+
+            foreach (var text in texts)
             {
                 if (!(Object)text)
                 {
@@ -248,6 +257,17 @@ namespace TK.Localization
                 try { text.WearLanguage(); }
                 catch (Exception exception) { Debug.LogException(exception, (Object)text); }
             }
+        }
+
+        private static void FindIn<T>(HashSet<ILanguageText> texts) where T : MonoBehaviour, ILanguageText
+        {
+#if UNITY_6000_5_OR_NEWER
+            var found = Object.FindObjectsByType<T>(FindObjectsInactive.Include);
+#else
+            var found = Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+#endif
+            foreach (var text in found)
+                if (text.enabled) texts.Add(text); // one whose component was never switched on is left alone
         }
 
         /// <summary>The map's font for a locale, if it is loaded; else the map's fallback font is the one to wear.</summary>
@@ -272,6 +292,15 @@ namespace TK.Localization
             if (isInForce && s_warned.Add(map.name + entry.LocaleCode))
                 Debug.LogWarning($"[LocaleFonts] The font of '{map.name}' for '{entry.LocaleCode}' is not loaded, so its " +
                                  "texts wear the fallback font. Give the map to the LocaleFonts of the LocaleService.");
+            return false;
+        }
+
+        /// <summary>Whether a font is one that leaves with its language.</summary>
+        internal static bool IsALanguages(TMP_FontAsset font)
+        {
+            if (s_worn == null) return false;
+            foreach (var held in s_worn._held.Values)
+                if (held.Asset == font) return true;
             return false;
         }
 

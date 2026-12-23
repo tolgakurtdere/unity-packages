@@ -772,6 +772,47 @@ namespace TK.Localization.Tests
         }
 
         [Test]
+        public void ATextMadeWithAnotherFontThanItsMaps_IsBackInIt_AsItLosesTheMap()
+        {
+            var text = Made(new GameObject("Thin")).AddComponent<TextMeshProUGUI>();
+            text.font = _loader.Font("Latin thin");
+            Started("ja");
+            var localizer = text.gameObject.AddComponent<FontLocalizer>();
+            localizer.Map = _titles;
+            Assert.AreEqual("Japanese bold", text.font.name);
+
+            localizer.Map = null;
+
+            Assert.AreEqual("Latin thin", text.font.name);
+        }
+
+        [Test]
+        public void ACopyThatLosesItsMap_DoesNotStayInALanguagesFont()
+        {
+            Started("ja");
+            var copy = Made(Object.Instantiate(_title.gameObject)).GetComponent<FontLocalizer>();
+
+            copy.Map = null;
+
+            Assert.AreEqual("Latin bold", FontOf(copy).name, "what the text it was copied from was made with is not known");
+        }
+
+        [Test]
+        public void ATextWhoseOwnFontIsGone_WearsTheFallbackFont_AsItLosesItsMap()
+        {
+            var text = Made(new GameObject("Thin")).AddComponent<TextMeshProUGUI>();
+            text.font = _loader.Font("Latin thin");
+            Started("ja");
+            var localizer = text.gameObject.AddComponent<FontLocalizer>();
+            localizer.Map = _titles;
+            Object.DestroyImmediate(_loader.Font("Latin thin")); // as of a copy that was found only after its font had left
+
+            localizer.Map = null;
+
+            Assert.AreEqual("Latin bold", text.font.name);
+        }
+
+        [Test]
         public void ACopyMadeInAnotherLanguage_GoesBackToTheFallbackFontsOwnMaterial()
         {
             var service = Started("ja");
@@ -783,6 +824,19 @@ namespace TK.Localization.Tests
 
             Assert.AreEqual("Latin bold", FontOf(copy).name);
             Assert.AreSame(_loader.Font("Latin bold").material, MaterialOf(copy));
+        }
+
+        [Test]
+        public void InEditMode_ATextThatNobodySetUp_KeepsItsFont()
+        {
+            // It may be a scene's that is open and will be saved, with a direct reference to that font.
+            var service = Started();
+            var copy = Made(Object.Instantiate(_title.gameObject)).GetComponent<FontLocalizer>();
+
+            service.SetLocaleAsync("ja");
+
+            AssertWears("Japanese bold", "Japanese medium");
+            Assert.AreEqual("Latin bold", FontOf(copy).name);
         }
 
         [Test]

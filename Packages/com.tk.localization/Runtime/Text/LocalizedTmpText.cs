@@ -23,7 +23,7 @@ namespace TK.Localization
 
         private void OnEnable()
         {
-            if (!_text) _text = GetComponent<TMP_Text>();
+            FindText();
             _string.StringChanged += OnStringChanged;
         }
 
@@ -50,10 +50,16 @@ namespace TK.Localization
 
         private void Wear(Locale locale)
         {
-            if (!_text || !_map) return;
+            if (!_map) return;
+            FindText();
             _font ??= new TextFont(_text);
             LocaleFonts.Join(this);
             _font.Wear(_map, locale);
+        }
+
+        private void FindText()
+        {
+            if (!_text) _text = GetComponent<TMP_Text>();
         }
     }
 }

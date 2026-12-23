@@ -25,7 +25,10 @@ namespace TK.Localization
         private string _previewed;
 #endif
 
-        /// <summary>The text's style. Set from code, its font is worn at once; with none, the font the text was made with.</summary>
+        /// <summary>
+        /// The text's style. Set from code, its font is worn at once; with none, the font the text was made with, or the
+        /// last map's fallback font where that was a language's, as on a copy.
+        /// </summary>
         public LocaleFontMap Map
         {
             get => _map;
@@ -36,7 +39,7 @@ namespace TK.Localization
                 Apply();
                 if (_map || !had) return;
                 LocaleFonts.Leave(this);
-                if (!_heldFont) _font.WearAsMade(); // not in a font that leaves with its language
+                if (!_heldFont) _font.WearAsMade(had); // not in a font that leaves with its language
             }
         }
 

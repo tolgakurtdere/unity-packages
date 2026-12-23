@@ -8,6 +8,7 @@ using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.Localization;
 using UnityEngine.Localization.Settings;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.TextCore;
 using Object = UnityEngine.Object;
@@ -146,6 +147,198 @@ namespace TK.Localization.PlayModeTests
             CollectionAssert.AreEqual(new[] { "Turkish", "German" }, _fontAssets.Unloaded);
             CollectionAssert.AreEqual(new[] { "Turkish", "German" }, _fontAssets.Asked, "each once");
             Assert.IsFalse(_fontAssets.Blocked);
+        }
+
+        [UnityTest]
+        public IEnumerator Fonts_ComeOnACopy_ThatWasNeverShown()
+        {
+            // A list copies a row whose hidden texts wear the language in force, and no copy of them tells of itself.
+            _saved.Code = "tr";
+            MakeFonts();
+            var service = NewServiceWithFonts();
+            yield return Until(service.InitializeAsync());
+            var row = new GameObject("Row");
+            _made.Add(row);
+            var tick = MakeText<FontLocalizer>("Tick", out _).gameObject;
+            var sign = new GameObject("In the world");
+            sign.SetActive(false);
+            sign.AddComponent<TextMeshPro>().font = _map.FallbackFont;
+            Set(sign.AddComponent<FontLocalizer>(), "_map", _map);
+            var label = MakeText<LocalizedTmpText>("With its words", out var words);
+            Set(label, "_string", new LocalizedString(Texts, "play"));
+            var hidden = new[] { tick, sign, label.gameObject };
+            foreach (var each in hidden)
+            {
+                each.transform.SetParent(row.transform);
+                each.SetActive(true);
+            }
+
+            for (var frame = 0; frame < 10 && words.text != "play in tr"; frame++) yield return null;
+            foreach (var each in hidden) each.SetActive(false);
+            var copy = Object.Instantiate(row);
+            _made.Add(copy);
+            var copies = copy.GetComponentsInChildren<TMP_Text>(true);
+            Assert.AreEqual(3, copies.Length);
+            foreach (var text in copies) Assert.AreEqual("Turkish", text.font.name, text.name);
+
+            yield return Until(service.SetLocaleAsync("de"));
+
+            CollectionAssert.AreEqual(new[] { "Turkish" }, _fontAssets.Unloaded);
+            foreach (var text in copies) Assert.AreEqual("German", text.font.name, text.name + ", still hidden");
+            var logged = new List<string>();
+            void Log(string message, string stack, LogType type) => logged.Add(message);
+            Application.logMessageReceived += Log;
+            foreach (var text in copies) text.gameObject.SetActive(true);
+            yield return null;
+            Application.logMessageReceived -= Log;
+            CollectionAssert.IsEmpty(logged);
+            foreach (var text in copies) Assert.AreEqual("German", text.font.name, text.name);
+        }
+
+        [UnityTest]
+        public IEnumerator Fonts_LeaveAText_WhoseComponentWasNeverSwitchedOn()
+        {
+            MakeFonts();
+            var service = NewServiceWithFonts();
+            yield return Until(service.InitializeAsync());
+            var localizer = MakeText<FontLocalizer>("Keeps its font", out var text);
+            localizer.enabled = false;
+            localizer.gameObject.SetActive(true);
+
+            yield return Until(service.SetLocaleAsync("tr"));
+
+            Assert.AreEqual("Latin", text.font.name);
+        }
+
+        [UnityTest]
+        public IEnumerator Fonts_ComeOnAText_WhoseComponentWasSwitchedOff_AfterItRan()
+        {
+            _saved.Code = "tr";
+            MakeFonts();
+            var service = NewServiceWithFonts();
+            yield return Until(service.InitializeAsync());
+            var localizer = MakeText<FontLocalizer>("Font alone", out var text);
+            localizer.gameObject.SetActive(true);
+            var label = MakeText<LocalizedTmpText>("With its words", out var words);
+            Set(label, "_string", new LocalizedString(Texts, "play"));
+            label.gameObject.SetActive(true);
+            for (var frame = 0; frame < 10 && words.text != "play in tr"; frame++) yield return null;
+            localizer.enabled = false;
+            label.enabled = false;
+
+            yield return Until(service.SetLocaleAsync("de"));
+
+            Assert.AreEqual("German", text.font.name, "it would keep a font that is gone");
+            Assert.AreEqual("German", words.font.name, "it would keep a font that is gone");
+        }
+
+        [UnityTest]
+        public IEnumerator Fonts_LeaveATextWithoutAMap()
+        {
+            MakeFonts();
+            var service = NewServiceWithFonts();
+            yield return Until(service.InitializeAsync());
+            var localizer = MakeText<FontLocalizer>("Font alone", out var text);
+            Set(localizer, "_map", null);
+            var label = MakeText<LocalizedTmpText>("With its words", out var words);
+            Set(label, "_map", null);
+
+            yield return Until(service.SetLocaleAsync("tr"));
+
+            Assert.AreEqual("Latin", text.font.name);
+            Assert.AreEqual("Latin", words.font.name);
+        }
+
+        [UnityTest]
+        public IEnumerator Fonts_ComeOnACopy_InAnyLoadedScene()
+        {
+            _saved.Code = "tr";
+            MakeFonts();
+            var service = NewServiceWithFonts();
+            yield return Until(service.InitializeAsync());
+            var row = MakeText<FontLocalizer>("Row", out _).gameObject;
+            row.SetActive(true);
+            row.SetActive(false);
+            var beside = Object.Instantiate(row);
+            var kept = Object.Instantiate(row);
+            _made.AddRange(new[] { beside, kept });
+            var scene = SceneManager.CreateScene("Beside");
+            SceneManager.MoveGameObjectToScene(beside, scene);
+            Object.DontDestroyOnLoad(kept);
+
+            yield return Until(service.SetLocaleAsync("de"));
+
+            Assert.AreEqual("German", beside.GetComponent<TMP_Text>().font.name);
+            Assert.AreEqual("German", kept.GetComponent<TMP_Text>().font.name);
+            yield return SceneManager.UnloadSceneAsync(scene);
+        }
+
+        private sealed class Root : MonoBehaviour
+        {
+            public LocaleFonts Fonts;
+            private void OnDestroy() => Fonts.Dispose();
+        }
+
+        [UnityTest]
+        public IEnumerator Fonts_LeaveACopy_ThatWasNeverShown_AsTheyEnd()
+        {
+            _saved.Code = "tr";
+            MakeFonts();
+            yield return Until(NewServiceWithFonts().InitializeAsync());
+            var row = MakeText<FontLocalizer>("Row", out _).gameObject;
+            row.SetActive(true);
+            row.SetActive(false);
+            var copy = Object.Instantiate(row);
+            _made.Add(copy);
+            Assert.AreEqual("Turkish", copy.GetComponent<TMP_Text>().font.name);
+
+            _fonts.Dispose();
+
+            Assert.AreEqual("Latin", copy.GetComponent<TMP_Text>().font.name);
+        }
+
+        [UnityTest]
+        public IEnumerator Fonts_EndWithTheirScene_WithoutALog()
+        {
+            // The scene's objects go one after another, and what ends the fonts is among them.
+            _saved.Code = "tr";
+            MakeFonts();
+            yield return Until(NewServiceWithFonts().InitializeAsync());
+            var scene = SceneManager.CreateScene("Ending");
+            for (var place = 0; place < 3; place++)
+            {
+                if (place == 1)
+                {
+                    var root = new GameObject("Root").AddComponent<Root>();
+                    root.Fonts = _fonts;
+                    SceneManager.MoveGameObjectToScene(root.gameObject, scene);
+                }
+
+                var shown = MakeText<FontLocalizer>("Shown", out _).gameObject;
+                shown.SetActive(true);
+                var label = MakeText<LocalizedTmpText>("With its words", out _);
+                Set(label, "_string", new LocalizedString(Texts, "play"));
+                label.gameObject.SetActive(true);
+                yield return null;
+                foreach (var made in new[] { shown, label.gameObject })
+                {
+                    var under = new GameObject("Closed"); // a copy of it is never shown
+                    under.SetActive(false);
+                    Object.Instantiate(made, under.transform);
+                    SceneManager.MoveGameObjectToScene(under, scene);
+                    SceneManager.MoveGameObjectToScene(made, scene);
+                }
+            }
+
+            var logged = new List<string>();
+            void Log(string message, string stack, LogType type) => logged.Add(message);
+            Application.logMessageReceived += Log;
+            yield return SceneManager.UnloadSceneAsync(scene);
+            yield return null;
+            Application.logMessageReceived -= Log;
+
+            CollectionAssert.IsEmpty(logged);
+            CollectionAssert.AreEqual(new[] { "Turkish" }, _fontAssets.Unloaded);
         }
 
         [UnityTest]
