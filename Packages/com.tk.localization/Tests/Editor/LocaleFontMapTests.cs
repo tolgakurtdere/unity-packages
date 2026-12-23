@@ -1,102 +1,75 @@
+using System.Collections.Generic;
 using NUnit.Framework;
-using TK.Localization;
-using UnityEditor;
+using TMPro;
 using UnityEngine;
+using UnityEngine.AddressableAssets;
 using UnityEngine.Localization;
-using UnityEngine.TestTools;
+using UnityEngine.Localization.Metadata;
 
 namespace TK.Localization.Tests
 {
     public sealed class LocaleFontMapTests
     {
-        private LocaleFontInfo _fontA;
-        private LocaleFontInfo _fallback;
+        private readonly List<Object> _made = new();
         private LocaleFontMap _map;
 
         [SetUp]
         public void SetUp()
         {
-            _fontA = ScriptableObject.CreateInstance<LocaleFontInfo>();
-            _fallback = ScriptableObject.CreateInstance<LocaleFontInfo>();
-            _map = ScriptableObject.CreateInstance<LocaleFontMap>();
-            _map.name = "TestMap";
+            _map = LocaleFontMap.Create(null, null, FakeFontLoader.Entry("ja", "Japanese"), FakeFontLoader.Entry("zh-TW", "Chinese"));
+            _made.Add(_map);
         }
 
         [TearDown]
         public void TearDown()
         {
-            if (_fontA != null) Object.DestroyImmediate(_fontA);
-            if (_fallback != null) Object.DestroyImmediate(_fallback);
-            if (_map != null) Object.DestroyImmediate(_map);
+            foreach (var made in _made) Object.DestroyImmediate(made);
+            _made.Clear();
         }
 
-        // --- SerializedObject helpers: populate private [SerializeField] state without a runtime seam. ---
-
-        private static void SetFallback(LocaleFontMap map, LocaleFontInfo fallback)
+        private Locale Make(string code, params Locale[] fallbacks)
         {
-            var so = new SerializedObject(map);
-            so.FindProperty("_fallback").objectReferenceValue = fallback;
-            so.ApplyModifiedPropertiesWithoutUndo();
-        }
-
-        private static void AddEntry(LocaleFontMap map, Locale locale, LocaleFontInfo font)
-        {
-            var so = new SerializedObject(map);
-            var entries = so.FindProperty("_entries");
-            var index = entries.arraySize;
-            entries.arraySize = index + 1;
-            var element = entries.GetArrayElementAtIndex(index);
-            element.FindPropertyRelative("Locale").objectReferenceValue = locale;
-            element.FindPropertyRelative("Font").objectReferenceValue = font;
-            so.ApplyModifiedPropertiesWithoutUndo();
+            var locale = Locale.CreateLocale(code);
+            foreach (var fallback in fallbacks) locale.Metadata.AddMetadata(new FallbackLocale(fallback));
+            _made.Add(locale);
+            return locale;
         }
 
         [Test]
-        public void Resolve_MappedLocale_ReturnsItsFont()
+        public void ALanguageWithAnEntry_HasItsFont()
         {
-            var tr = Locale.CreateLocale("tr");
-            SetFallback(_map, _fallback);
-            AddEntry(_map, tr, _fontA);
-
-            Assert.AreSame(_fontA, _map.Resolve(Locale.CreateLocale("tr")));
+            Assert.AreEqual(FakeFontLoader.Key("Japanese"), _map.Find("ja").Font.RuntimeKey);
+            Assert.AreSame(_map.Find("ja"), _map.Resolve(Make("ja")));
         }
 
         [Test]
-        public void Resolve_UnmappedLocale_ReturnsFallback()
+        public void ALanguageWithoutAnEntry_HasNone_WhichMeansTheFallbackFont()
         {
-            SetFallback(_map, _fallback);
-            AddEntry(_map, Locale.CreateLocale("tr"), _fontA);
-
-            Assert.AreSame(_fallback, _map.Resolve(Locale.CreateLocale("ja")));
+            foreach (var code in new[] { "en", "tr", "zh", "zz", "", null }) Assert.IsNull(_map.Find(code), code);
+            Assert.IsNull(_map.Resolve(Make("en")));
+            Assert.IsNull(_map.Resolve(null));
         }
 
         [Test]
-        public void Resolve_NullLocale_ReturnsFallback()
+        public void ALanguageWithoutAnEntry_TakesThatOfTheFirstOfItsFallbacksWithOne()
         {
-            SetFallback(_map, _fallback);
+            var hongKong = Make("zh-HK", Make("zh-MO"), Make("zh-TW"), Make("ja"));
 
-            Assert.AreSame(_fallback, _map.Resolve(null));
+            Assert.AreSame(_map.Find("zh-TW"), _map.Resolve(hongKong));
         }
 
         [Test]
-        public void Resolve_NoFallbackAssigned_LogsErrorAndReturnsNull()
+        public void AnEntryThatNamesNoFont_IsNone()
         {
-            // No fallback assigned.
-            LogAssert.Expect(LogType.Error,
-                "[TK.Localization] LocaleFontMap 'TestMap' has no Fallback assigned; returning null.");
+            var map = LocaleFontMap.Create(null, null, new LocaleFontInfo("ja", null), new LocaleFontInfo("ko", new AssetReferenceT<TMP_FontAsset>("")), null);
+            _made.Add(map);
 
-            Assert.IsNull(_map.Resolve(Locale.CreateLocale("ja")));
-        }
+            Assert.IsNull(map.Find("ja"));
+            Assert.IsNull(map.Find("ko"));
 
-        [Test]
-        public void Resolve_NeverReturnsNull_WhenFallbackSet()
-        {
-            SetFallback(_map, _fallback);
-            AddEntry(_map, Locale.CreateLocale("tr"), _fontA);
-
-            foreach (var code in new[] { "ja", "de", "fr", "ar", "zz" })
-                Assert.AreSame(_fallback, _map.Resolve(Locale.CreateLocale(code)),
-                    $"Expected fallback for unmapped locale '{code}'.");
+            var none = LocaleFontMap.Create(null, null, null);
+            _made.Add(none);
+            Assert.IsNull(none.Find("ja"));
         }
     }
 }

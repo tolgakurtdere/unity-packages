@@ -1,5 +1,4 @@
 using NUnit.Framework;
-using TK.Localization;
 using TMPro;
 using UnityEngine;
 
@@ -7,12 +6,14 @@ namespace TK.Localization.Tests
 {
     public sealed class TmpFontApplierTests
     {
+        private FakeFontLoader _fonts;
         private GameObject _go;
         private TextMeshProUGUI _text;
 
         [SetUp]
         public void SetUp()
         {
+            _fonts = new FakeFontLoader();
             _go = new GameObject("TmpTarget");
             _text = _go.AddComponent<TextMeshProUGUI>();
         }
@@ -20,42 +21,48 @@ namespace TK.Localization.Tests
         [TearDown]
         public void TearDown()
         {
-            if (_go != null) Object.DestroyImmediate(_go);
+            Object.DestroyImmediate(_go);
+            _fonts.Dispose();
+        }
+
+        [Test]
+        public void Apply_PutsTheFontOn_WithItsMaterial()
+        {
+            TmpFontApplier.Apply(_text, _fonts.Font("Latin"), _fonts.Material("Outline"));
+
+            Assert.AreSame(_fonts.Font("Latin"), _text.font);
+            Assert.AreSame(_fonts.Material("Outline"), _text.fontSharedMaterial);
+        }
+
+        [Test]
+        public void Apply_WithoutAMaterial_TakesTheFontsOwn_AlsoWhereTheFontStays()
+        {
+            TmpFontApplier.Apply(_text, _fonts.Font("Latin"), _fonts.Material("Outline"));
+
+            TmpFontApplier.Apply(_text, _fonts.Font("Latin"));
+
+            Assert.AreSame(_fonts.Font("Latin").material, _text.fontSharedMaterial);
         }
 
         [Test]
         public void Apply_LeavesTheTextDirectionAlone()
         {
-            // Direction follows each string's content (TmpRtl), not the locale: a score in an Arabic locale
-            // must stay left-to-right.
-            var info = ScriptableObject.CreateInstance<LocaleFontInfo>();
-            var so = new UnityEditor.SerializedObject(info);
-            so.FindProperty("_rightToLeft").boolValue = true;
-            so.ApplyModifiedPropertiesWithoutUndo();
+            _text.isRightToLeftText = true;
 
-            _text.isRightToLeftText = false;
-            TmpFontApplier.Apply(_text, info);
+            TmpFontApplier.Apply(_text, _fonts.Font("Latin"));
 
-            Assert.IsFalse(_text.isRightToLeftText);
-            Object.DestroyImmediate(info);
+            Assert.IsTrue(_text.isRightToLeftText, "it follows each string's content");
         }
 
         [Test]
-        public void Apply_NullMaterialAndNullArgs_DoNotThrowAndLeaveMaterialUntouched()
+        public void Apply_NoTextOrNoFont_DoesNothing()
         {
-            // info with no font, no material, RTL=false (all defaults).
-            var info = ScriptableObject.CreateInstance<LocaleFontInfo>();
-            var originalMaterial = _text.fontSharedMaterial;
+            TmpFontApplier.Apply(_text, _fonts.Font("Latin"));
 
-            Assert.DoesNotThrow(() => TmpFontApplier.Apply(_text, info));
-            Assert.AreSame(originalMaterial, _text.fontSharedMaterial,
-                "Null material in info must leave fontSharedMaterial untouched.");
-
-            // Null-safety on both arguments.
             Assert.DoesNotThrow(() => TmpFontApplier.Apply(_text, null));
-            Assert.DoesNotThrow(() => TmpFontApplier.Apply(null, info));
+            Assert.DoesNotThrow(() => TmpFontApplier.Apply(null, _fonts.Font("Latin")));
 
-            Object.DestroyImmediate(info);
+            Assert.AreSame(_fonts.Font("Latin"), _text.font);
         }
     }
 }

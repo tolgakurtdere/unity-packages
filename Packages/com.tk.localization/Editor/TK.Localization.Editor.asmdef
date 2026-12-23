@@ -1,0 +1,7 @@
+{
+  "name": "TK.Localization.Editor",
+  "rootNamespace": "TK.Localization.Editor",
+  "references": ["TK.Localization", "Unity.Addressables", "Unity.Addressables.Editor", "Unity.TextMeshPro"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}

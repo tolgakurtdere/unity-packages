@@ -11,6 +11,7 @@ using UnityEngine.AddressableAssets.ResourceLocators;
 using UnityEngine.Localization;
 using UnityEngine.Localization.Settings;
 using UnityEngine.Localization.Tables;
+using UnityEngine.ResourceManagement;
 using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.ResourceManagement.ResourceLocations;
 using UnityEngine.ResourceManagement.ResourceProviders;
@@ -24,9 +25,10 @@ namespace TK.Localization.PlayModeTests
     /// A table takes frames to load, or is missing. Play mode alone: in Edit mode Unity keeps the selected locale in
     /// the machine's own preferences.
     /// </summary>
-    public sealed class UnityLocalizationTests
+    public sealed partial class UnityLocalizationTests
     {
         private const string Texts = "Texts";
+        private const string LateTexts = "Texts that take longer";
         private const int LoadFrames = 5;
 
         private sealed class Locales : ILocalesProvider
@@ -38,36 +40,48 @@ namespace TK.Localization.PlayModeTests
             public bool RemoveLocale(Locale locale) => List.Remove(locale);
         }
 
-        // The locales as a build has them: Addressables loads each of them, for Unity's own LocalesProvider.
-        private sealed class LocaleAssets : ResourceProviderBase, IDisposable
+        // Assets as a build has them: Addressables loads each of them, which takes frames, and a load ends inside of
+        // Addressables' own update, as a bundle's does.
+        private class SlowAssets : ResourceProviderBase, IUpdateReceiver, IDisposable
         {
-            private readonly List<Locale> _locales;
-            private readonly ResourceLocationMap _map = new("Locales");
+            private readonly List<(int frame, Action end)> _loads = new();
+            private readonly Dictionary<string, Object> _assets = new();
+            private readonly ResourceLocationMap _map = new("Slow assets");
+            private readonly int _frames;
             private bool _disposed;
 
             /// <summary>Something did not wait for them: Unity loaded them in a blocking call.</summary>
             public bool Blocked { get; private set; }
-            public LocalesProvider Provider { get; } = new();
+            public List<string> Asked { get; } = new();
+            public List<string> Unloaded { get; } = new();
+            public Action OnAsked;
 
-            public LocaleAssets(List<Locale> locales)
+            public SlowAssets(int frames)
             {
-                _locales = locales;
-                m_ProviderId = "Locales " + Guid.NewGuid(); // Addressables remembers a provider by its id
-                foreach (var code in locales.Select(each => each.Identifier.Code))
-                    _map.Add("Locale", new ResourceLocationBase(code, code, m_ProviderId, typeof(Locale)));
+                _frames = frames;
+                m_ProviderId = "Slow assets " + Guid.NewGuid(); // Addressables remembers a provider by its id
                 Addressables.ResourceManager.ResourceProviders.Add(this);
+                Addressables.ResourceManager.AddUpdateReceiver(this);
                 Addressables.AddResourceLocator(_map);
             }
 
-            public override async void Provide(ProvideHandle handle)
+            public void Add(string key, string id, Object asset)
             {
-                var locale = _locales.Find(each => each.Identifier.Code == handle.Location.InternalId);
+                _assets[id] = asset;
+                _map.Add(key, new ResourceLocationBase(id, id, m_ProviderId, asset.GetType()));
+            }
+
+            public override void Provide(ProvideHandle handle)
+            {
+                Asked.Add(handle.Location.InternalId);
+                OnAsked?.Invoke();
+                var asset = _assets[handle.Location.InternalId];
                 var ended = false;
                 void End()
                 {
                     if (ended || _disposed) return;
                     ended = true;
-                    handle.Complete(locale, true, null);
+                    handle.Complete(asset, true, null);
                 }
 
                 handle.SetWaitForCompletionCallback(() =>
@@ -76,16 +90,43 @@ namespace TK.Localization.PlayModeTests
                     End();
                     return true;
                 });
-                for (var i = 0; i < 3 * LoadFrames; i++) await Task.Yield(); // longer than all that Unity's start waits for
-                End();
+                _loads.Add((Time.frameCount + _frames, End));
             }
 
-            public void Dispose()
+            public void Update(float unscaledDeltaTime)
+            {
+                foreach (var load in _loads.FindAll(each => each.frame <= Time.frameCount))
+                {
+                    _loads.Remove(load);
+                    load.end();
+                }
+            }
+
+            public override void Release(IResourceLocation location, object asset) => Unloaded.Add(location.InternalId);
+
+            public virtual void Dispose()
             {
                 _disposed = true;
-                ((IDisposable)Provider).Dispose();
                 Addressables.RemoveResourceLocator(_map);
                 Addressables.ResourceManager.ResourceProviders.Remove(this);
+                Addressables.ResourceManager.RemoveUpdateReciever(this);
+            }
+        }
+
+        // For Unity's own LocalesProvider. They take longer than all that Unity's start waits for.
+        private sealed class LocaleAssets : SlowAssets
+        {
+            public LocalesProvider Provider { get; } = new();
+
+            public LocaleAssets(List<Locale> locales) : base(3 * LoadFrames)
+            {
+                foreach (var locale in locales) Add("Locale", locale.Identifier.Code, locale);
+            }
+
+            public override void Dispose()
+            {
+                ((IDisposable)Provider).Dispose();
+                base.Dispose();
             }
         }
 
@@ -100,9 +141,9 @@ namespace TK.Localization.PlayModeTests
             public T Value;
             protected override void Execute() { }
 
-            public async void EndAfterFrames()
+            public async void EndAfterFrames(int frames = LoadFrames)
             {
-                for (var i = 0; i < LoadFrames; i++) await Task.Yield();
+                for (var i = 0; i < frames; i++) await Task.Yield();
                 Complete(Value, true, null);
             }
         }
@@ -123,7 +164,8 @@ namespace TK.Localization.PlayModeTests
 
                 var shared = ScriptableObject.CreateInstance<SharedTableData>();
                 // The id has no public setter; it is written the way an asset's is read.
-                JsonUtility.FromJsonOverwrite("{\"m_TableCollectionNameGuidString\":\"7d0b0e0c3c434f0e9d2f0d1f6f0a6c11\"}", shared);
+                var id = tableCollectionName == Texts ? "7d0b0e0c3c434f0e9d2f0d1f6f0a6c11" : "7d0b0e0c3c434f0e9d2f0d1f6f0a6c22";
+                JsonUtility.FromJsonOverwrite("{\"m_TableCollectionNameGuidString\":\"" + id + "\"}", shared);
                 shared.TableCollectionName = tableCollectionName;
                 var table = ScriptableObject.CreateInstance<StringTable>();
                 table.SharedData = shared;
@@ -134,7 +176,7 @@ namespace TK.Localization.PlayModeTests
 
                 var load = new Slow<TTable> { Value = (TTable)(object)table };
                 var handle = Addressables.ResourceManager.StartOperation(load, default);
-                load.EndAfterFrames();
+                load.EndAfterFrames(tableCollectionName == LateTexts ? 3 * LoadFrames : LoadFrames);
                 return handle;
             }
         }
@@ -224,6 +266,7 @@ namespace TK.Localization.PlayModeTests
             LocalizationSettings.Instance = _before;
             _assets?.Dispose();
             _assets = null;
+            TearDownFonts();
             foreach (var locale in _locales.List) Object.Destroy(locale);
             foreach (var made in _tables.Made) Object.Destroy(made);
             Object.Destroy(_settings);

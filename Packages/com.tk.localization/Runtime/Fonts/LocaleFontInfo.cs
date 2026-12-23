@@ -1,22 +1,39 @@
+using System;
 using TMPro;
 using UnityEngine;
+using UnityEngine.AddressableAssets;
 
 namespace TK.Localization
 {
     /// <summary>
-    /// One locale's TMP font bundle: font asset, optional material preset, and an RTL flag. The package no longer
-    /// sets text direction from the flag (direction follows each string's content, see <see cref="TmpRtl"/>);
-    /// it stays for game-side layout, such as mirroring a screen for an RTL locale.
+    /// One language's font in a <see cref="LocaleFontMap"/>. It is named by its Addressables reference alone, so it
+    /// is in memory only while its language is in force.
     /// </summary>
-    [CreateAssetMenu(fileName = "LocaleFontInfo", menuName = "TK/Localization/Locale Font Info")]
-    public sealed class LocaleFontInfo : ScriptableObject
+    [Serializable]
+    public sealed class LocaleFontInfo
     {
-        [SerializeField] private TMP_FontAsset _font;
-        [SerializeField] private Material _material;   // optional; may be null
-        [SerializeField] private bool _rightToLeft;
+        [Tooltip("The locale's code, such as ja or zh-TW.")]
+        [SerializeField] private string _localeCode;
+        [SerializeField] private AssetReferenceT<TMP_FontAsset> _font;
+        [Tooltip("Optional. Empty: the font's own material.")]
+        [SerializeField] private AssetReferenceT<Material> _material;
 
-        public TMP_FontAsset Font => _font;
-        public Material Material => _material;
-        public bool RightToLeft => _rightToLeft;
+        public LocaleFontInfo() { }
+
+        public LocaleFontInfo(string localeCode, AssetReferenceT<TMP_FontAsset> font, AssetReferenceT<Material> material = null)
+        {
+            _localeCode = localeCode;
+            _font = font;
+            _material = material;
+        }
+
+        public string LocaleCode => _localeCode;
+        public AssetReferenceT<TMP_FontAsset> Font => _font;
+
+        /// <summary>Optional; may be null or empty.</summary>
+        public AssetReferenceT<Material> Material => _material;
+
+        internal bool HasFont => _font != null && _font.RuntimeKeyIsValid();
+        internal bool HasMaterial => _material != null && _material.RuntimeKeyIsValid();
     }
 }

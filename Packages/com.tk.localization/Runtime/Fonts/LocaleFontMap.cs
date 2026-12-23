@@ -1,56 +1,58 @@
-using System;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.Localization;
 
 namespace TK.Localization
 {
     /// <summary>
-    /// Maps locales to <see cref="LocaleFontInfo"/> with a mandatory fallback. Resolve() tries the requested
-    /// locale, then that locale's own fallbacks, then the mandatory Fallback — never returns null while
-    /// Fallback is assigned. (Reference used SelectedLocale's fallbacks and could return null; both fixed.)
+    /// The fonts of one text style (a title's bold, a body's medium) by language. The fallback font is a direct
+    /// reference and always in memory: make the texts with it. A language that needs another font has an entry, an
+    /// Addressables reference that <see cref="LocaleFonts"/> loads with the language.
     /// </summary>
     [CreateAssetMenu(fileName = "LocaleFontMap", menuName = "TK/Localization/Locale Font Map")]
     public sealed class LocaleFontMap : ScriptableObject
     {
-        [Serializable]
-        private sealed class Entry
+        [Tooltip("The font of every language without an entry. Mandatory.")]
+        [SerializeField] private TMP_FontAsset _fallbackFont;
+        [Tooltip("Optional. Name it where the style has a material of its own, such as an outline.")]
+        [SerializeField] private Material _fallbackMaterial;
+        [SerializeField] private List<LocaleFontInfo> _entries = new();
+
+        public TMP_FontAsset FallbackFont => _fallbackFont;
+        public Material FallbackMaterial => _fallbackMaterial;
+        public IReadOnlyList<LocaleFontInfo> Entries => _entries;
+
+        /// <summary>Makes a map from code, for an editor script or a test. It is not saved as an asset.</summary>
+        public static LocaleFontMap Create(TMP_FontAsset fallbackFont, Material fallbackMaterial, params LocaleFontInfo[] entries)
         {
-            public Locale Locale;
-            public LocaleFontInfo Font;
+            var map = CreateInstance<LocaleFontMap>();
+            map._fallbackFont = fallbackFont;
+            map._fallbackMaterial = fallbackMaterial;
+            if (entries != null) map._entries = new List<LocaleFontInfo>(entries);
+            return map;
         }
 
-        [SerializeField] private LocaleFontInfo _fallback;
-        [SerializeField] private List<Entry> _entries = new();
+        /// <summary>The entry of this code, or null: the fallback font.</summary>
+        public LocaleFontInfo Find(string localeCode)
+        {
+            if (string.IsNullOrEmpty(localeCode)) return null;
+            foreach (var entry in _entries)
+                if (entry != null && entry.HasFont && entry.LocaleCode == localeCode) return entry;
+            return null;
+        }
 
-        public LocaleFontInfo Fallback => _fallback;
-
+        /// <summary>The locale's entry, else that of the first of its own fallbacks that has one, else null: the fallback font.</summary>
         public LocaleFontInfo Resolve(Locale locale)
         {
-            if (locale)
+            if (!locale || _entries.Count == 0) return null;
+            var entry = Find(locale.Identifier.Code);
+            if (entry != null) return entry;
+
+            foreach (var fallback in locale.GetFallbacks())
             {
-                var direct = Find(locale.Identifier.Code);
-                if (direct) return direct;
-
-                foreach (var fallback in locale.GetFallbacks())   // the REQUESTED locale's fallbacks
-                {
-                    if (!fallback) continue;
-                    var hit = Find(fallback.Identifier.Code);
-                    if (hit) return hit;
-                }
-            }
-
-            if (!_fallback) Debug.LogError($"[TK.Localization] LocaleFontMap '{name}' has no Fallback assigned; returning null.");
-            return _fallback;
-        }
-
-        private LocaleFontInfo Find(string code)
-        {
-            for (var i = 0; i < _entries.Count; i++)
-            {
-                var entry = _entries[i];
-                if (entry?.Locale && entry.Font && entry.Locale.Identifier.Code == code)
-                    return entry.Font;
+                entry = fallback ? Find(fallback.Identifier.Code) : null;
+                if (entry != null) return entry;
             }
 
             return null;

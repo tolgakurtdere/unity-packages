@@ -34,13 +34,24 @@ namespace TK.Localization
             }
         }
 
+        public Locale Default => LocalizationSettings.ProjectLocale;
+
+        public async Task<Locale> ChosenAsync()
+        {
+            // The locale is chosen as soon as the locales are in; then the initialization goes on to the tables. The
+            // locales are asked for too, for one that was set on Unity itself before they were in.
+            await Frames.UntilAsync(() =>
+                (LocalizationSettings.InitializationOperation.IsDone || LocalizationSettings.SelectedLocaleAsync.IsDone) && LocalesKnown);
+            return LocalizationSettings.SelectedLocaleAsync.Result;
+        }
+
         public async Task<bool> InitializeAsync()
         {
             // Asked again each frame, not awaited: a change of locale made elsewhere drops the operation that
             // runs and starts another. It also ends outside the operation's own callback, where Unity
             // refuses a synchronous load. The locales are asked for too: where one was set on Unity itself before
             // they were in, its initialization ends without them.
-            await UntilAsync(() => LocalizationSettings.InitializationOperation.IsDone && LocalesKnown);
+            await Frames.UntilAsync(() => LocalizationSettings.InitializationOperation.IsDone && LocalesKnown);
             return LocalizationSettings.InitializationOperation.Status == AsyncOperationStatus.Succeeded;
         }
 
@@ -59,7 +70,7 @@ namespace TK.Localization
             {
                 database.ReleaseAllTables();
                 var preload = database.PreloadOperation;
-                await UntilAsync(() => !preload.IsValid() || preload.IsDone);
+                await Frames.UntilAsync(() => !preload.IsValid() || preload.IsDone);
             }
 
             // Unity's initialization succeeds even where a table failed to load, so each one is asked for.
@@ -70,7 +81,7 @@ namespace TK.Localization
             var loaded = true;
             foreach (var load in loads)
             {
-                await UntilAsync(() => !load.IsValid() || load.IsDone); // not valid: dropped by a change made elsewhere
+                await Frames.UntilAsync(() => !load.IsValid() || load.IsDone); // not valid: dropped by a change made elsewhere
                 if (!load.IsValid() || !load.Result) loaded = false;
             }
 
@@ -107,17 +118,6 @@ namespace TK.Localization
         }
 
         private void StopAsking() => AskFirst(null);
-
-        private static async Task UntilAsync(Func<bool> done)
-        {
-            var playing = Application.isPlaying;
-            while (!done())
-            {
-                await Task.Yield();
-                // Play has ended in the editor: go no further, or Edit mode's own locale would be changed.
-                if (playing && !Application.isPlaying) throw new OperationCanceledException();
-            }
-        }
 
         private sealed class SavedLocaleSelector : IStartupLocaleSelector
         {

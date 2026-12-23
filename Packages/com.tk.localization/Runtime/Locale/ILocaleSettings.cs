@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using UnityEngine.Localization;
 using UnityEngine.Localization.Tables;
 
+[assembly: InternalsVisibleTo("TK.Localization.Editor")]
 [assembly: InternalsVisibleTo("TK.Localization.Tests")]
 [assembly: InternalsVisibleTo("TK.Localization.PlayModeTests")]
 
@@ -13,6 +14,12 @@ namespace TK.Localization
     /// <summary>The part of Unity Localization that <see cref="LocaleService"/> uses; a test seam.</summary>
     internal interface ILocaleSettings
     {
+        /// <summary>Starts Unity Localization and ends once its locales are in and it has chosen one, whose tables may still load.</summary>
+        Task<Locale> ChosenAsync();
+
+        /// <summary>The project's own language, or null. Read it once the locales are known.</summary>
+        Locale Default { get; }
+
         /// <summary>Ends once Unity Localization is not initializing and its locales are in. False if that failed.</summary>
         Task<bool> InitializeAsync();
 

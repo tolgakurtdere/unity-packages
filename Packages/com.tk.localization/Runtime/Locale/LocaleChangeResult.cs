@@ -17,6 +17,12 @@ namespace TK.Localization
         NotLoaded,
 
         /// <summary>A later change was asked for, here or on Unity Localization itself, and decides instead.</summary>
-        Superseded
+        Superseded,
+
+        /// <summary>
+        /// Its fonts did not load (<see cref="LocaleFonts"/>). At a change nothing changed, the saved choice
+        /// included. At the start the default language came in instead, and the saved choice stays for the next start.
+        /// </summary>
+        FontsNotLoaded
     }
 }

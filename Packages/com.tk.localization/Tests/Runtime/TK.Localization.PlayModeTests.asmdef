@@ -6,6 +6,7 @@
     "Unity.Localization",
     "Unity.ResourceManager",
     "Unity.Addressables",
+    "Unity.TextMeshPro",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

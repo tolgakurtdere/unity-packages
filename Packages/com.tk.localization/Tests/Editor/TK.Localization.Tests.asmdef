@@ -3,7 +3,11 @@
   "rootNamespace": "TK.Localization.Tests",
   "references": [
     "TK.Localization",
+    "TK.Localization.Editor",
+    "Unity.Addressables",
+    "Unity.Addressables.Editor",
     "Unity.Localization",
+    "Unity.ResourceManager",
     "Unity.TextMeshPro",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
