@@ -262,7 +262,7 @@ one API with a consent gate. Standalone; **zero dependencies** (backends + IAP/A
 **Install** (pinned):
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.analytics#com.tk.analytics/0.1.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.analytics#com.tk.analytics/0.2.0
 ```
 
 **Wire:**
@@ -273,14 +273,17 @@ Analytics.SetInstance(analytics);                        // static façade — l
 Context.Register(analytics);
 // in InitializeServicesAsync:
 //   await analytics.StartAsync();
-//   analytics.SetConsent(true);   // after your consent flow — both gates required before dispatch
+//   analytics.SetConsent(true);   // after your consent flow — starts the backends and opens the gate
 ```
 
 ```csharp
 Analytics.LogEvent("level_start", AnalyticsParam.Long("level", 3));
 ```
 
-Everything logged before `StartAsync` + `SetConsent` is **buffered in order**, not lost (GDPR-safe).
+Everything logged before `StartAsync` + `SetConsent` is **buffered in order**, not lost (GDPR-safe), and no
+backend starts before the consent (`StartAsync` does not wait for it). With Firebase on Android, add the
+manifest lines from the package README: there Firebase starts with the app, before any C# code. The same
+lines keep Crashlytics off until your backend turns it on.
 
 **Feeds from IAP/Ads:** the sample bridges forward monetization events —
 `iapOptions.Reporter = new AnalyticsPurchaseReporter(analytics)` and
@@ -485,13 +488,14 @@ the one you need) — there's no cross-package hard dependency.
 
 Be clear-eyed about what has and hasn't run:
 
-- **Unit-tested pure logic:** 928 EditMode tests across the packages (policy, state machines, catalogs,
+- **Unit-tested pure logic:** 956 EditMode tests across the packages (policy, state machines, catalogs,
   parsing, RTL, selection, wall-clock regeneration), and 36 PlayMode tests of music playback, popup transitions and
   changes of language, run green in the dev harness.
 - **Never run on a device / store / configured project:** the IAP store flow, real MAX ad delivery,
   device notifications, device haptic feedback and all `Samples~` are **review-verified
   only** — never compiled/exercised in the harness. (Localization has: `LocaleService` and its fonts in a game on an Android device,
-  and its components in a small desktop player with built tables and font bundles.) Your **first integration is their first real run**;
+  and its components in a small desktop player with built tables and font bundles. The analytics samples compile
+with Firebase Unity 12.10.1 and Adjust 5.5.0.) Your **first integration is their first real run**;
   budget time to validate each on-device (store sandbox, MAX Mediation Debugger, a real notification
   fire, a real haptic buzz, an actual locale switch).
 - **`SafeAreaFitter`** is tested with fake reads in the harness, whose screen has no notch: a real notch

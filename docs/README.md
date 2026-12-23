@@ -50,6 +50,7 @@ Some packages have only a plan: for those, the plan *is* the design record (a se
 | localization 0.3.1 (an early `SetLocale` does not block the frame) | — (plan is the design record) | [`plans/2026-12-23-tk-localization-v0.3.1.md`](plans/2026-12-23-tk-localization-v0.3.1.md) |
 | localization 0.4.0 (a language's fonts load and unload with it) | [`specs/2026-12-23-tk-localization-fonts-design.md`](specs/2026-12-23-tk-localization-fonts-design.md) | [`plans/2026-12-23-tk-localization-v0.4.0.md`](plans/2026-12-23-tk-localization-v0.4.0.md) |
 | localization 0.4.1 (a copy that was never shown changes with the language) | — (plan is the design record) | [`plans/2026-12-23-tk-localization-v0.4.1.md`](plans/2026-12-23-tk-localization-v0.4.1.md) |
+| analytics 0.2.0 (the player's consent reaches the backends themselves) | — (plan is the design record) | [`plans/2026-12-23-tk-analytics-v0.2.0.md`](plans/2026-12-23-tk-analytics-v0.2.0.md) |
 
 ## Dependency versions
 
