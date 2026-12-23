@@ -5,6 +5,18 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-23
+
+### Fixed
+
+- **A copy of a text (`Instantiate`) that was not shown yet changes with the language.** It kept the font of the
+  language it was copied in, which had left memory: as the copy was shown, TextMesh Pro first looked for another font,
+  and logged a warning where TMP Settings names no default one. The package now looks for such texts in the loaded
+  scenes as the language changes, `LocalizedTmpText`s too, so a game need not call `Apply()` on a copy any more. In
+  Edit mode it does not look: there a text changes once its `Apply()` or `Map` was called, as before.
+- A copy that loses its map (`Map = null`) wears that map's fallback font. It kept the font of the language it was
+  copied in, also after that font had left memory.
+
 ## [0.4.0] - 2026-12-23
 
 ### Added

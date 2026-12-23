@@ -332,7 +332,7 @@ mechanism, not the content.
 **Install** (pinned):
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.4.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.4.1
 ```
 
 **Setup:** `Edit → Project Settings → Localization` (create Settings, add locales, a String Table
@@ -485,13 +485,13 @@ the one you need) — there's no cross-package hard dependency.
 
 Be clear-eyed about what has and hasn't run:
 
-- **Unit-tested pure logic:** 924 EditMode tests across the packages (policy, state machines, catalogs,
-  parsing, RTL, selection, wall-clock regeneration), and 29 PlayMode tests of music playback, popup transitions and
+- **Unit-tested pure logic:** 928 EditMode tests across the packages (policy, state machines, catalogs,
+  parsing, RTL, selection, wall-clock regeneration), and 36 PlayMode tests of music playback, popup transitions and
   changes of language, run green in the dev harness.
 - **Never run on a device / store / configured project:** the IAP store flow, real MAX ad delivery,
   device notifications, device haptic feedback and all `Samples~` are **review-verified
-  only** — never compiled/exercised in the harness. (Localization has: `LocaleService` in a game on an Android device,
-  and its fonts and components in a small desktop player with built tables and font bundles.) Your **first integration is their first real run**;
+  only** — never compiled/exercised in the harness. (Localization has: `LocaleService` and its fonts in a game on an Android device,
+  and its components in a small desktop player with built tables and font bundles.) Your **first integration is their first real run**;
   budget time to validate each on-device (store sandbox, MAX Mediation Debugger, a real notification
   fire, a real haptic buzz, an actual locale switch).
 - **`SafeAreaFitter`** is tested with fake reads in the harness, whose screen has no notch: a real notch

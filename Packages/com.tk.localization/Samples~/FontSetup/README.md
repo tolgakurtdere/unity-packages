@@ -65,6 +65,6 @@ On each `TMP_Text`:
 ## Notes
 
 - A locale without an entry takes that of the first of its own fallbacks with one (the Locale asset's Fallback).
-- A text that is off changes with the others, and one that was never shown gets its font as it is enabled. To have the
-  font before that, to measure the text while you set it up, call `Apply()`.
+- A text that is off changes with the others, also one that was never shown. One made later gets its font as it is
+  enabled. To have the font before that, to measure the text while you set it up, call `Apply()`.
 - See the **Integration Examples** sample for the `LocaleService` bootstrap and a language picker.

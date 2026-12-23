@@ -30,7 +30,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localiz
 Pinned to a released version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.4.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.4.1
 ```
 
 Its dependencies — `com.unity.localization`, `com.unity.addressables` and `com.unity.ugui` (which provides
@@ -97,7 +97,14 @@ that come first wear the fallback font until it ends. `FontLocalizer` handles th
 code:
 
 - It wears its font as it is enabled, and changes with the language **also while it is off**, since the old font
-  leaves memory. `Apply()` puts the font on before the object is ever active.
+  leaves memory. So does one that was never shown, such as a hidden text in a row you copied with `Instantiate`: the
+  package looks for them in the loaded scenes as the language changes. `Apply()` puts the font on before the object
+  is ever active.
+- A component that is switched off (`enabled`) and never ran is left alone, and an object with `HideFlags.DontSave` is
+  not found. Call `Apply()` on such a text and it changes with the others. It matters for a copy: made in a language
+  with a font of its own, it wears that font, which leaves memory.
+- In Edit mode (a tool, an EditMode test) a text changes with the language once its `Apply()` or `Map` was called, so
+  that the texts of a scene you have open are left as they are.
 - `Map` can be set from code: a tab's label that turns bold wears the other map's font at once.
 - `HoldFont(font)` keeps a font whatever the language, for a language's own name in a list of languages, until
   `FollowLanguage()`. Loading and keeping that font is yours; a small font with only the names' letters is enough.
@@ -239,10 +246,6 @@ system) by implementing the interface — the package stays standalone (no `com.
   shaped and laid out right-to-left and digits stay left-to-right. With a `LocalizeStringEvent` the words can come a
   frame or more before the font. For all-in-one, use `LocalizedTmpText`.
 - **Assign the map's fallback font.** Without it a text keeps the font it has, and an error is logged.
-- **A copy of a text (`Instantiate`) that was never enabled is unknown to the package.** If the language changes
-  before it is, it wakes with a font that is gone: TextMesh Pro logs a warning, and the text wears the right font in
-  the same call. Call its `Apply()` as you set it up and it changes with the others. (Without a TMP Settings asset in
-  the project TextMesh Pro throws there instead.)
 
 ## v2 reserves
 
