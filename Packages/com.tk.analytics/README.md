@@ -28,7 +28,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.analyti
 Pinned to a released version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.analytics#com.tk.analytics/0.2.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.analytics#com.tk.analytics/0.2.1
 ```
 
 The Firebase/Adjust backend adapters and the IAP/Ads bridges ship as **samples** (they reference

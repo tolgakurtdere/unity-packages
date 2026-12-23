@@ -262,7 +262,7 @@ one API with a consent gate. Standalone; **zero dependencies** (backends + IAP/A
 **Install** (pinned):
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.analytics#com.tk.analytics/0.2.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.analytics#com.tk.analytics/0.2.1
 ```
 
 **Wire:**
@@ -488,7 +488,7 @@ the one you need) — there's no cross-package hard dependency.
 
 Be clear-eyed about what has and hasn't run:
 
-- **Unit-tested pure logic:** 956 EditMode tests across the packages (policy, state machines, catalogs,
+- **Unit-tested pure logic:** 958 EditMode tests across the packages (policy, state machines, catalogs,
   parsing, RTL, selection, wall-clock regeneration), and 36 PlayMode tests of music playback, popup transitions and
   changes of language, run green in the dev harness.
 - **Never run on a device / store / configured project:** the IAP store flow, real MAX ad delivery,

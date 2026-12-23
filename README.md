@@ -10,7 +10,7 @@ Personal, reusable Unity packages — game-agnostic systems extracted into insta
 | `com.tk.iap` | 0.2.1 | 6000.0+ | In-app purchasing framework wrapping Unity IAP v5: string-key catalog, item-handler composition, entitlements, idempotent purchase application, drop-in UI. Requires `com.tk.core`. | [README](Packages/com.tk.iap/README.md) |
 | `com.tk.ads` | 0.2.3 | 6000.0+ | Ads framework wrapping AppLovin MAX mediation: banner/interstitial/rewarded with testable policy layer (pacing, intent-based banner, reward latching) and analytics/remote-config seams. Standalone (no dependency on other `com.tk.*` packages); needs the AppLovin MAX + OpenUPM scoped registries. | [README](Packages/com.tk.ads/README.md) |
 | `com.tk.remoteconfig` | 0.1.0 | 6000.0+ | Backend-agnostic remote-config façade: typed parameters with defaults, safety gates, editor overrides, and runtime refresh — feeds the IAP/Ads resolver seams from any backend. Standalone (no dependency on other `com.tk.*` packages); no scoped registries needed. | [README](Packages/com.tk.remoteconfig/README.md) |
-| `com.tk.analytics` | 0.2.0 | 6000.0+ | Backend-agnostic analytics façade: log events, revenue, and user properties through one API that fans out to any backend (Firebase, Adjust, …), with a consent gate and loss-free pre-init buffering — unifies the IAP/Ads monetization event stream. Standalone (no dependency on other `com.tk.*` packages); no scoped registries needed. | [README](Packages/com.tk.analytics/README.md) |
+| `com.tk.analytics` | 0.2.1 | 6000.0+ | Backend-agnostic analytics façade: log events, revenue, and user properties through one API that fans out to any backend (Firebase, Adjust, …), with a consent gate and loss-free pre-init buffering — unifies the IAP/Ads monetization event stream. Standalone (no dependency on other `com.tk.*` packages); no scoped registries needed. | [README](Packages/com.tk.analytics/README.md) |
 | `com.tk.notification` | 0.2.1 | 6000.0+ | Local mobile-notification framework: scheduling, quiet-hours, channels, permission and launch routing behind a testable seam, with a Unity Mobile Notifications backend and a no-op fallback on non-mobile targets. Standalone (no dependency on other `com.tk.*` packages); its only dependency `com.unity.mobile.notifications` is on Unity's default registry, so no scoped registries needed. | [README](Packages/com.tk.notification/README.md) |
 | `com.tk.localization` | 0.4.1 | 6000.0+ | Localization framework over Unity Localization: TMP fonts that load and unload with their language, an RTL text-shaping pipeline (Arabic/Farsi), and an injectable locale selection/persistence service. Standalone (no dependency on other `com.tk.*` packages); its dependencies `com.unity.localization` + `com.unity.addressables` + `com.unity.ugui` are on Unity's default registry, so no scoped registries needed. | [README](Packages/com.tk.localization/README.md) |
 | `com.tk.audio` | 0.4.2 | 6000.0+ | Audio framework: Music/Sfx channels with game-owned settings, ref-counted temporary mute (ads-ready), pooled one-shot SFX with variations and retrigger throttling, and crossfading music with playlists and per-entry Addressables. Requires `com.tk.core`. | [README](Packages/com.tk.audio/README.md) |
@@ -87,7 +87,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.analyti
 Pinned to a version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.analytics#com.tk.analytics/0.2.0
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.analytics#com.tk.analytics/0.2.1
 ```
 
 **com.tk.notification** — no scoped registries needed (its only dependency,
@@ -177,7 +177,7 @@ Each package is versioned and tagged independently. Tags follow the format `<pac
 - `com.tk.iap/0.2.1`
 - `com.tk.ads/0.2.3`
 - `com.tk.remoteconfig/0.1.0`
-- `com.tk.analytics/0.2.0`
+- `com.tk.analytics/0.2.1`
 - `com.tk.notification/0.2.1`
 - `com.tk.localization/0.4.1`
 - `com.tk.audio/0.4.2`

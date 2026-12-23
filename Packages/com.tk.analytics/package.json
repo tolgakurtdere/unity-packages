@@ -1,6 +1,6 @@
 {
   "name": "com.tk.analytics",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "displayName": "TK Analytics",
   "description": "Backend-agnostic analytics façade: log events, revenue and user properties through one API that fans out to any backend (Firebase, Adjust, …), with a consent gate and loss-free pre-init buffering — unifies the IAP/Ads monetization event stream.",
   "unity": "6000.0",
