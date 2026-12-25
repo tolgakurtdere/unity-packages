@@ -10,6 +10,9 @@ Creator`. One font can serve several languages (one Latin font for `en`, `fr`, `
 `_` (U+005F) in every font: TextMesh Pro looks for both in each font it puts on, and where one is missing it keeps the
 one of the font before, which may have left memory.
 
+For Thai, turn on **Get Font Features** and add `ํ` (U+0E4D) to the letters. Not every font has the positions of its
+marks: the package README, under **Marks**, says how to see it.
+
 The font most of your languages share is the **fallback font**. Make your texts with it. It is in the build and in
 memory all the time, so it is not an Addressables asset.
 
@@ -28,7 +31,7 @@ fonts nowhere else: a direct reference in a scene or a prefab keeps them in the 
 
 - **Fallback Font** — the shared font. Mandatory. **Fallback Material** — only if the style has one of its own.
 - **Entries** — one for each language that needs another font: its **Locale Code**, the **Font**, and optionally a
-  **Material**.
+  **Material**. **Positions Marks** is for a language that stacks marks on a letter, such as Thai.
 
 For English, Turkish, Arabic and Japanese, with a bold for titles and a medium for the rest:
 

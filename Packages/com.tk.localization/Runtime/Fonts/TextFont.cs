@@ -18,11 +18,12 @@ namespace TK.Localization
             _madeWith = text.font;
             _madeWithMaterial = text.fontSharedMaterial;
             _isCopy = LocaleFonts.IsALanguages(text.font);
+            if (LocaleFonts.PositionsMarks(text.font)) TmpFontApplier.TakeMarksAsTurnedOn(text);
         }
 
         public void Wear(LocaleFontMap map, Locale locale)
         {
-            if (LocaleFonts.TryFind(map, locale, out var font, out var material)) TmpFontApplier.Apply(_text, font, material);
+            if (LocaleFonts.TryFind(map, locale, out var font, out var material, out var positionsMarks)) TmpFontApplier.Apply(_text, font, material, positionsMarks);
             else WearFallback(map);
         }
 

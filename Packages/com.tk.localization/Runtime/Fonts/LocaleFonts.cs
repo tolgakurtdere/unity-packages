@@ -79,8 +79,8 @@ namespace TK.Localization
             _disposed = true;
             _locale = null;
             _inForce = null;
-            if (s_worn == this) s_worn = null;
             WearAll();
+            if (s_worn == this) s_worn = null;
             foreach (var set in _taken.ToArray())
             {
                 LetGo(set);
@@ -271,10 +271,11 @@ namespace TK.Localization
         }
 
         /// <summary>The map's font for a locale, if it is loaded; else the map's fallback font is the one to wear.</summary>
-        internal static bool TryFind(LocaleFontMap map, Locale locale, out TMP_FontAsset font, out Material material)
+        internal static bool TryFind(LocaleFontMap map, Locale locale, out TMP_FontAsset font, out Material material, out bool positionsMarks)
         {
             font = null;
             material = null;
+            positionsMarks = false;
             if (s_worn == null) return false;
             var isInForce = LocaleService.Same(s_worn._locale, locale);
             if (isInForce && s_worn._inForce == null) return false; // its fonts or its words did not load: whole or not at all
@@ -285,6 +286,7 @@ namespace TK.Localization
             if (font)
             {
                 if (entry.HasMaterial) material = s_worn.Find(entry.Material.RuntimeKey) as Material;
+                positionsMarks = entry.PositionsMarks;
                 return true;
             }
 
@@ -301,6 +303,20 @@ namespace TK.Localization
             if (s_worn == null) return false;
             foreach (var held in s_worn._held.Values)
                 if (held.Asset == font) return true;
+            return false;
+        }
+
+        /// <summary>Whether this is a language's font that comes with its mark positions; also where that language is just leaving.</summary>
+        internal static bool PositionsMarks(TMP_FontAsset font)
+        {
+            if (s_worn == null || !font) return false;
+            foreach (var map in s_worn._maps)
+            {
+                if (!map) continue;
+                foreach (var entry in map.Entries)
+                    if (entry != null && entry.PositionsMarks && entry.HasFont && s_worn.Find(entry.Font.RuntimeKey) == font) return true;
+            }
+
             return false;
         }
 

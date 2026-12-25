@@ -21,6 +21,7 @@ namespace TK.Localization
         private TextFont _font;
         private TMP_FontAsset _heldFont;
         private Material _heldMaterial;
+        private bool _heldPositionsMarks;
 #if UNITY_EDITOR
         private string _previewed;
 #endif
@@ -58,7 +59,7 @@ namespace TK.Localization
             FindText();
             if (_heldFont)
             {
-                TmpFontApplier.Apply(_text, _heldFont, _heldMaterial);
+                TmpFontApplier.Apply(_text, _heldFont, _heldMaterial, _heldPositionsMarks);
                 return;
             }
 
@@ -69,7 +70,7 @@ namespace TK.Localization
             {
                 var entry = _map.Find(_previewed);
                 if (entry == null) _font.WearFallback(_map);
-                else TmpFontApplier.Apply(_text, entry.Font.editorAsset, entry.HasMaterial ? entry.Material.editorAsset : null);
+                else TmpFontApplier.Apply(_text, entry.Font.editorAsset, entry.HasMaterial ? entry.Material.editorAsset : null, entry.PositionsMarks);
                 return;
             }
 #endif
@@ -81,10 +82,12 @@ namespace TK.Localization
         /// a list of languages, for example. Loading and keeping it is the caller's.
         /// </summary>
         /// <param name="material">None: the font's own.</param>
-        public void HoldFont(TMP_FontAsset font, Material material = null)
+        /// <param name="positionsMarks">For words that need it, such as Thai ones: see <see cref="LocaleFontInfo.PositionsMarks"/>.</param>
+        public void HoldFont(TMP_FontAsset font, Material material = null, bool positionsMarks = false)
         {
             _heldFont = font;
             _heldMaterial = material;
+            _heldPositionsMarks = positionsMarks;
             Apply();
         }
 

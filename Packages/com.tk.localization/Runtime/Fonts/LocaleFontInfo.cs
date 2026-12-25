@@ -17,14 +17,18 @@ namespace TK.Localization
         [SerializeField] private AssetReferenceT<TMP_FontAsset> _font;
         [Tooltip("Optional. Empty: the font's own material.")]
         [SerializeField] private AssetReferenceT<Material> _material;
+        [Tooltip("For a language that stacks marks on a letter, such as Thai. Off for every other one.")]
+        [SerializeField] private bool _positionsMarks;
 
         public LocaleFontInfo() { }
 
-        public LocaleFontInfo(string localeCode, AssetReferenceT<TMP_FontAsset> font, AssetReferenceT<Material> material = null)
+        public LocaleFontInfo(string localeCode, AssetReferenceT<TMP_FontAsset> font, AssetReferenceT<Material> material = null,
+            bool positionsMarks = false)
         {
             _localeCode = localeCode;
             _font = font;
             _material = material;
+            _positionsMarks = positionsMarks;
         }
 
         public string LocaleCode => _localeCode;
@@ -32,6 +36,12 @@ namespace TK.Localization
 
         /// <summary>Optional; may be null or empty.</summary>
         public AssetReferenceT<Material> Material => _material;
+
+        /// <summary>
+        /// The marks above and below a letter go where the font says, instead of all at one height: in Thai a tone mark
+        /// is drawn over the vowel without it. The font asset must have their positions ("Get Font Features").
+        /// </summary>
+        public bool PositionsMarks => _positionsMarks;
 
         internal bool HasFont => _font != null && _font.RuntimeKeyIsValid();
         internal bool HasMaterial => _material != null && _material.RuntimeKeyIsValid();

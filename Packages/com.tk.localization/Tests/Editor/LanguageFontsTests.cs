@@ -739,7 +739,7 @@ namespace TK.Localization.Tests
             void Log(string message, string stack, LogType type) => logged++;
             Application.logMessageReceived += Log;
 
-            var found = LocaleFonts.TryFind(_titles, Of("ja"), out _, out _); // e.g. a LocalizedTmpText whose words come first
+            var found = LocaleFonts.TryFind(_titles, Of("ja"), out _, out _, out _); // e.g. a LocalizedTmpText whose words come first
 
             Application.logMessageReceived -= Log;
             Assert.IsFalse(found);
