@@ -335,7 +335,7 @@ mechanism, not the content.
 **Install** (pinned):
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.4.1
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.5.0
 ```
 
 **Setup:** `Edit → Project Settings → Localization` (create Settings, add locales, a String Table

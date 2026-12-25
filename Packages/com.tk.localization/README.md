@@ -30,7 +30,7 @@ https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localiz
 Pinned to a released version:
 
 ```
-https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.4.1
+https://github.com/tolgakurtdere/unity-packages.git?path=Packages/com.tk.localization#com.tk.localization/0.5.0
 ```
 
 Its dependencies — `com.unity.localization`, `com.unity.addressables` and `com.unity.ugui` (which provides
@@ -69,7 +69,8 @@ body's medium), an asset (`Assets → Create → TK/Localization/Locale Font Map
   make your texts with it. It is mandatory. Its material is optional: name it where the style has one of its own,
   such as an outline;
 - an **entry** for each language that needs another font: the locale's code, the font as an Addressables reference,
-  and an optional material. A locale without an entry takes that of the first of its own fallbacks with one.
+  an optional material, and **Positions Marks** for a language such as Thai (see **Marks** below). A locale without
+  an entry takes that of the first of its own fallbacks with one.
 
 Give every map to the service, and it does the rest:
 
@@ -113,6 +114,30 @@ code:
   prefab, or the text keeps a direct reference to that font.
 - A text goes back to the fallback font in the map's fallback material, else in the material it was made with. A copy
   made with `Instantiate` while another language is in force cannot know that one, and takes the font's own.
+
+**Marks (Thai).** TextMesh Pro draws a letter's marks all at one height, so in Thai the tone mark covers the vowel mark:
+เชื่อมต่อ looks like เชือมต่อ. Turn **Positions Marks** on in that language's entry, in every map. Its texts then have the
+font features `mark` and `mkmk`, and lose them with the next font: another language's, the fallback font, a held one.
+Their other features stay, and so do marks a text had on by itself.
+
+- **The language needs an entry.** The fallback font has no such setting.
+- **The font asset needs the positions.** Make it with **Get Font Features** on, in the Font Asset Creator, and for a
+  dynamic one in its own settings and in TMP Settings too. Then look in its inspector: **Mark To Mark Adjustment Table**
+  must have records of tone marks on vowels. Not every font has them: Kanit, Mali and Google Sans do, Tahoma and Arial
+  Unicode do not, and with those the setting does not help.
+- **A tone mark before `ำ`** (น้ำ, ซ้ำ, ต่ำ) needs `ํ` (U+0E4D) and `า` (U+0E32) in the font asset itself, not in a
+  fallback of it; without them it is drawn as before. Add `ํ` to the letters of a static atlas: a game's own words may
+  not have it. The word is drawn with one character more and `text.text` stays, so an effect that shows a text letter
+  by letter must count `textInfo.characterCount`. It is not done in the text of an input field, in a text with a `textPreprocessor` of its
+  own, nor for words written with TextMesh Pro's `SetText` with numbers, a `StringBuilder` or a `char[]`. Inside a
+  rich-text tag it is done too, so do not name a link with such a word.
+- **Lines get higher.** One line of such words was 13 to 19 % higher in Kanit Medium and 21 to 32 % in Mali ExtraLight. A
+  box that grows with its words gets taller, and auto-size in a tight one draws them smaller: 11 to 16 % and 17 to 24 %.
+  Look at your tight boxes in that language.
+- **A font you put on yourself:** `HoldFont(font, material, positionsMarks: true)`. A text that shows a localized
+  text's words with no component of its own takes all of it with `TmpFontApplier.Copy(source, target)`, again after
+  each change. Call them once the text has been active: TextMesh Pro sets the features of a text made from code anew
+  as it wakes.
 
 **Bundles.** A font leaves memory only as its Addressables bundle does, and a bundle stays while any asset in it is in
 use. Keep each language's fonts and materials in bundles of their own: a group for the fonts alone, set to **Pack

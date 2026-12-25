@@ -5,6 +5,25 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-25
+
+### Added
+
+- **Thai marks stand where the font puts them.** In เชื่อมต่อ the tone mark was drawn over the vowel mark. Turn
+  **Positions Marks** on in the entry of such a language (`LocaleFontInfo.PositionsMarks`, off by default): its texts
+  get the font features `mark` and `mkmk` with its font and lose them with the next one. A text's other features stay,
+  and so do marks it had on by itself. The font asset must have the positions, and lines get higher: see **Marks** in
+  the README.
+- **A tone mark before `ำ`**, as in น้ำ, stands above its circle under the same setting. The text's own string stays as
+  it is. The font asset needs `ํ` (U+0E4D) and `า` (U+0E32).
+- `TmpFontApplier.Copy(source, target)` gives a text the font, material and marks of a localized one.
+- `TmpFontApplier.Apply` and `FontLocalizer.HoldFont` take an optional `positionsMarks`.
+
+### Fixed
+
+- A copy that was never shown, as its `LocaleFonts` is disposed, is known as a copy: taken off its map later, it wears
+  the map's fallback font, not the language's font it was copied in.
+
 ## [0.4.1] - 2026-12-23
 
 ### Fixed

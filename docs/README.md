@@ -53,6 +53,7 @@ Some packages have only a plan: for those, the plan *is* the design record (a se
 | analytics 0.2.0 (the player's consent reaches the backends themselves) | — (plan is the design record) | [`plans/2026-12-23-tk-analytics-v0.2.0.md`](plans/2026-12-23-tk-analytics-v0.2.0.md) |
 | analytics 0.2.1 (a number reads the same on every phone) | — (plan is the design record) | [`plans/2026-12-23-tk-analytics-v0.2.1.md`](plans/2026-12-23-tk-analytics-v0.2.1.md) |
 | remoteconfig 0.1.1 (a config value reads the same on every phone) | — (plan is the design record) | [`plans/2026-12-23-tk-remoteconfig-v0.1.1.md`](plans/2026-12-23-tk-remoteconfig-v0.1.1.md) |
+| localization 0.5.0 (a language's marks go where its font says) | — (plan is the design record) | [`plans/2026-12-25-tk-localization-v0.5.0.md`](plans/2026-12-25-tk-localization-v0.5.0.md) |
 
 ## Dependency versions
 
